@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
 import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
@@ -23,6 +23,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
   const cur = trip.content.currency
   const [del, setDel] = useState(false)
   const [adding, setAdding] = useState(false)
+  const timeRef = useRef<HTMLInputElement>(null)
   const status = row.skipped ? { label: '略過', tone: 'off' as const } : opt?.status
   const optIdx = item && opt ? row.options.indexOf(opt) : 0
   const swap = (o?: Row) => o && update(t => { const a = entryOf(t, entry.id), b = entryOf(t, o.entry.id); a.time = o.time; b.time = row.time })
@@ -35,8 +36,12 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
     <article id={`item-${entry.id}`} className={cn('fade-in grid grid-cols-[46px_minmax(0,1fr)] gap-x-2.5 border-b border-line py-4 sm:grid-cols-[64px_minmax(0,1fr)] sm:gap-x-4', row.skipped && 'opacity-60')}>
       <div className="pt-0.5">
         {open
-          ? <input type="time" aria-label="時間" value={row.time} onChange={e => e.target.value && update(t => { entryOf(t, entry.id).time = e.target.value })}
-              className="time-in num w-full rounded border-b border-dashed border-mute bg-transparent p-0 font-serif text-base sm:text-lg" />
+          ? <span className="relative inline-block">
+              <button type="button" aria-label={`時間 ${row.time}，按一下修改`} onClick={() => { const el = timeRef.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
+                className="num border-b border-dashed border-mute font-serif text-base leading-tight hover:text-primary sm:text-lg">{row.time}</button>
+              <input ref={timeRef} type="time" tabIndex={-1} aria-hidden value={row.time} onChange={e => e.target.value && update(t => { entryOf(t, entry.id).time = e.target.value })}
+                className="pointer-events-none absolute left-0 top-full h-0 w-0 opacity-0" />
+            </span>
           : <span className="num font-serif text-base sm:text-lg">{row.time}</span>}
       </div>
       <div>
@@ -131,11 +136,11 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
   const { data: ph, loading } = usePhotos(q, o.place ? place : undefined, kind !== 'transport')
   const mapHref = ph?.mapsUrl || (o.place && place ? gSearch(place) : gSearchName(q))
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-card">
+    <div className={cn('relative overflow-hidden rounded-lg border border-line bg-card', !!ph?.photos.length && 'sm:min-h-[240px]')}>
       {kind !== 'transport' && hasGoogleKey && (ph?.photos.length
-        ? <PhotoStrip photos={ph.photos} alt={o.name} />
-        : loading && <div className="aspect-[16/7] animate-pulse bg-soft" aria-label="照片載入中" />)}
-      <div className="p-4">
+        ? <><div className="sm:hidden"><PhotoStrip photos={ph.photos} alt={o.name} /></div><PhotoSide photos={ph.photos} alt={o.name} /></>
+        : loading && <div className="aspect-[16/7] animate-pulse bg-soft sm:absolute sm:inset-y-0 sm:right-0 sm:aspect-auto sm:w-1/2 photo-side" aria-label="照片載入中" />)}
+      <div className={cn('relative p-4', !!ph?.photos.length && 'sm:w-[52%]')}>
       {o.image && imgOk && !ph?.photos.length && <img src={o.image} alt={o.name} onError={() => setImgOk(false)} className="mb-3 aspect-[3/2] w-full rounded-md object-cover" />}
       <p className="eyebrow">{label}</p>
       <h3 className="mt-1 font-serif text-base leading-snug sm:text-lg">{o.name}</h3>
@@ -154,6 +159,27 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
         {links.map((l, i) => <ExtLink key={i} href={l.url}>{l.label}</ExtLink>)}
         {onDelete && <Button variant="link" size="sm" className="h-8 text-bad" onClick={onDelete}><Trash2 />刪除這個自訂方案</Button>}
       </div>
+      </div>
+    </div>
+  )
+}
+
+/** 寬螢幕：照片放在卡片右側空白，往左、上、下漸層融入底色；點一下換下一張 */
+function PhotoSide({ photos, alt }: { photos: { url: string; by: string; byUrl?: string }[]; alt: string }) {
+  const [i, setI] = useState(0)
+  const [bad, setBad] = useState<Record<number, boolean>>({})
+  const list = photos.map((p, k) => ({ ...p, k })).filter(p => !bad[p.k])
+  if (!list.length) return null
+  const p = list[i % list.length]
+  return (
+    <div className="absolute inset-y-0 right-0 hidden w-[58%] sm:block">
+      <button type="button" className="photo-side block h-full w-full" onClick={() => setI(x => x + 1)}
+        aria-label={list.length > 1 ? `${alt} 的照片 ${(i % list.length) + 1}/${list.length}，按一下看下一張` : `${alt} 的照片`}>
+        <img key={p.url} src={p.url} alt="" loading="lazy" onError={() => setBad(b => ({ ...b, [p.k]: true }))} className="fade-in h-full w-full object-cover" />
+      </button>
+      <div className="pointer-events-none absolute bottom-2 right-3 flex items-center gap-2 text-[10px] text-mute">
+        {list.length > 1 && <span className="flex gap-1" aria-hidden>{list.map((x, k) => <span key={x.k} className={cn('size-1.5 rounded-full', k === i % list.length ? 'bg-ink' : 'bg-off')} />)}</span>}
+        {p.by && <span className="pointer-events-auto truncate">照片：{p.byUrl ? <a href={p.byUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.by}</a> : p.by}・Google</span>}
       </div>
     </div>
   )

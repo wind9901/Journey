@@ -46,3 +46,4 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .time-in::-webkit-calendar-picker-indicator{display:none}
 .time-in{min-height:28px;color:inherit}
 .fade-edges{-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);mask-composite:intersect}
+.photo-side{-webkit-mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);mask-composite:intersect}
