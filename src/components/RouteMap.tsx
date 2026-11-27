@@ -69,7 +69,7 @@ function SvgMap({ trip, activeDay, onPick, compact }: MapProps) {
     </div>
   )
 
-  const pad = compact ? 14 : 40
+  const pad = compact ? 34 : 40
   const focus = compact ? pts : dayFocus(routes, activeDay)
   const { pos, raw, isFar, s, center } = project(focus.length ? focus : pts, W, H, pad)
   const act = routes[activeDay] ?? []
@@ -78,12 +78,43 @@ function SvgMap({ trip, activeDay, onPick, compact }: MapProps) {
   const line = (r: RoutePoint[]) => r.map(p => at(p.place, p.key).map(v => v.toFixed(1)).join(',')).join(' ')
 
   if (compact) {
+    // 首頁卡片：每天的終點（過夜地）＋出發地，標上地名
+    const marks: { place: Place; label: string; n: string }[] = []
+    const first = routes.find(r => r.length)?.[0]
+    if (first) marks.push({ place: first.place, label: first.place.label, n: '出發' })
+    routes.forEach((r, i) => { const last = r[r.length - 1]; if (last && !marks.some(m => m.place === last.place)) marks.push({ place: last.place, label: last.place.label, n: String(i + 1) }) })
+    const boxes: number[][] = [[W - 58, 0, W, 58], ...pts.map(p => { const [x, y] = pos(p); return [x - 4, y - 4, x + 4, y + 4] })]
+    const hitC = (r: number[]) => boxes.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])
+    const labs: JSX.Element[] = []
+    marks.forEach((m, i) => {
+      const [x, y] = pos(m.place)
+      const far = isFar(m.place)
+      let t = m.label
+      if (t.length > 7) t = t.slice(0, 6) + '…'
+      if (far) t += ` ${Math.round(km(center, m.place))}km`
+      const w = t.length * 10.5 + 26
+      for (const [dx, dy] of [[1, 0], [-1, 0], [1, -1], [-1, 1]]) {
+        const lx = dx > 0 ? x + 7 : x - 7 - w, ly = y + dy * 14
+        const r = [lx, ly - 9, lx + w, ly + 9]
+        if (r[0] < 2 || r[2] > W - 2 || r[1] < 2 || r[3] > H - 2 || hitC(r)) continue
+        boxes.push(r)
+        labs.push(
+          <g key={i} transform={`translate(${lx},${ly})`}>
+            <rect x={0} y={-9} width={w} height={18} rx={9} fill="var(--bg)" opacity={0.85} />
+            <text x={9} y={4} fontSize={10} fontWeight={700} fill="var(--primary)" className="num">{m.n === '出發' ? '◎' : m.n}</text>
+            <text x={22} y={4} fontSize={11} fill="var(--ink)">{t}</text>
+          </g>,
+        )
+        break
+      }
+    })
     return (
       <div ref={ref} className="w-full">
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden className="block">
-          <rect width={W} height={H} fill="var(--soft)" />
-          {routes.map((r, i) => <polyline key={i} points={line(r)} fill="none" stroke="var(--primary)" strokeWidth={1.6} opacity={0.75} strokeLinejoin="round" />)}
-          {pts.map((p, i) => { const [x, y] = pos(p); return <circle key={i} cx={x} cy={y} r={3} fill="var(--bg)" stroke="var(--primary)" strokeWidth={1.5} /> })}
+          {routes.map((r, i) => <polyline key={i} points={line(r)} fill="none" stroke="var(--primary)" strokeWidth={1.6} opacity={0.7} strokeLinejoin="round" />)}
+          {pts.map((p, i) => { const [x, y] = pos(p); return <circle key={i} cx={x} cy={y} r={2.5} fill="var(--bg)" stroke="var(--primary)" strokeWidth={1.4} /> })}
+          {marks.map((m, i) => { const [x, y] = pos(m.place); return <circle key={'m' + i} cx={x} cy={y} r={4.5} fill="var(--primary)" /> })}
+          {labs}
         </svg>
       </div>
     )

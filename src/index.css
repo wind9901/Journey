@@ -4,26 +4,26 @@
 
 :root{
   color-scheme: light;
-  --bg:#eae9e6; --ink:#262625; --mute:#6f6e6b; --line:#d3d1cc; --soft:#e0dfdb; --card:rgba(250,250,248,.62);
+  --bg:#eae9e6; --ink:#262625; --mute:#6f6e6b; --line:#d3d1cc; --soft:#e0dfdb; --card:rgba(250,250,248,.62); --solid:#f4f3f1;
   --primary:oklch(0.42 0.04 255); --primary-fg:#ffffff; --off:#a3a19c;
   --c-transport:oklch(0.42 0.04 255); --c-hotel:oklch(0.62 0.07 230);
   --paper:url('./assets/paper-light.webp');
   --ok:oklch(0.55 0.12 150); --warn:oklch(0.68 0.13 75); --bad:oklch(0.55 0.17 27); --info:oklch(0.55 0.11 245);
   --c-meal:oklch(0.7 0.11 70); --c-sight:oklch(0.6 0.08 160);
 }
-:root[data-theme=dark]{ color-scheme: dark; --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:rgba(46,45,42,.55);
+:root[data-theme=dark]{ color-scheme: dark; --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:rgba(46,45,42,.55); --solid:#2c2b28;
   --primary:oklch(0.8 0.05 255); --primary-fg:#14181e; --off:#6d6b66;
   --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230);
   --paper:url('./assets/paper-dark.webp'); --ok:oklch(0.72 0.12 150); --bad:oklch(0.7 0.15 27); --info:oklch(0.72 0.1 245); }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme=light]){ color-scheme: dark; --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:rgba(46,45,42,.55);
+  :root:not([data-theme=light]){ color-scheme: dark; --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:rgba(46,45,42,.55); --solid:#2c2b28;
   --primary:oklch(0.8 0.05 255); --primary-fg:#14181e; --off:#6d6b66;
   --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230);
   --paper:url('./assets/paper-dark.webp'); --ok:oklch(0.72 0.12 150); --bad:oklch(0.7 0.15 27); --info:oklch(0.72 0.1 245); }
 }
 *{min-width:0}
-html,body{background-color:var(--bg);color:var(--ink)}
-body{background-image:var(--paper);background-size:540px 540px}
+html{background-color:var(--bg);background-image:var(--paper);background-size:540px 540px;color:var(--ink);min-height:100%}
+body{background:transparent;color:var(--ink);min-height:100vh}
 body{font-family:"Noto Sans TC",system-ui,sans-serif;font-size:16px;line-height:1.6;overflow-x:clip}
 :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
@@ -35,7 +35,8 @@ input,select,textarea{font-size:16px}
 .tone-bad{color:var(--bad);background:color-mix(in oklch,var(--bad) 11%,transparent)}
 .tone-info{color:var(--info);background:color-mix(in oklch,var(--info) 11%,transparent)}
 .tone-off{color:var(--mute);background:color-mix(in oklch,var(--off) 16%,transparent)}
-.glass{background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px)}
+.glass{background-color:var(--bg);background-image:var(--paper);background-size:540px 540px;background-attachment:fixed}
+.bg-solid{background-color:var(--solid)}
 @media (max-width:639px){body{font-size:15px}}
 .no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}
 details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
@@ -47,3 +48,4 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .time-in{min-height:28px;color:inherit}
 .fade-edges{-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);mask-composite:intersect}
 .photo-side{-webkit-mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);mask-composite:intersect}
+#main:focus,#main:focus-visible{outline:none}
