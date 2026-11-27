@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
+import type { Mode, Trip } from '@/lib/types'
+import { MODE_LABEL } from '@/lib/types'
+import { useStore } from '@/lib/store'
+import { buildPlan, dateRange, dayCount, dayDate, dayHasModes, dayRoutes, fmtShort, fmtWeek, gDir, modeOf, rows } from '@/lib/derive'
+import { exportJson, exportKml, fileBase } from '@/lib/exporter'
+import { saveFile } from '@/lib/platform'
+import { toast } from '@/lib/toast'
+import { useWeather, weatherLabel } from '@/lib/weather'
+import type { ParsedImport } from '@/lib/parse'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { StatusPill } from '@/components/ui/status'
+import { AppHeader } from '@/components/AppHeader'
+import { RouteMap } from '@/components/RouteMap'
+import { CostPanel } from '@/components/CostPanel'
+import { Checklist } from '@/components/Checklist'
+import { ItemCard } from '@/components/ItemCard'
+import { AddItemDialog } from '@/components/AddItemDialog'
+import { AiDialog } from '@/components/AiDialog'
+import { Confirm } from '@/components/Confirm'
+import { cn } from '@/lib/utils'
+
+export function TripPage() {
+  const { id } = useParams()
+  const trip = useStore(s => s.trips.find(t => t.id === id))
+  if (!trip) return (
+    <>
+      <AppHeader title="找不到旅程" />
+      <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        <p className="font-serif text-xl">找不到這個旅程</p>
+        <Button asChild variant="outline" className="mt-4"><Link to="/">回到首頁</Link></Button>
+      </div>
+    </>
+  )
+  return <TripView trip={trip} />
+}
+
+function WxIcon({ code, className = 'size-4' }: { code: number; className?: string }) {
+  const I = code === 0 ? Sun : code <= 2 ? CloudSun : code === 3 ? Cloud : code <= 48 ? CloudFog : code <= 57 ? CloudDrizzle
+    : code <= 67 ? CloudRain : code <= 77 ? Snowflake : code <= 82 ? CloudRain : code <= 86 ? Snowflake : CloudLightning
+  return <I className={className} aria-hidden />
+}
+
+function TripView({ trip }: { trip: Trip }) {
+  const store = useStore()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const update = useCallback((fn: (t: Trip) => void) => store.update(trip.id, fn), [store, trip.id])
+  const n = dayCount(trip)
+  const [day, setDay] = useState(0)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [aiOpen, setAiOpen] = useState(() => !!(loc.state as { openAi?: boolean } | null)?.openAi && !trip.content.items.length)
+  const [addOpen, setAddOpen] = useState(false)
+  const [restore, setRestore] = useState(false)
+  const [scrollTo, setScrollTo] = useState<string | null>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const d = Math.min(day, n - 1)
+  const wx = useWeather(trip)
+
+  useEffect(() => { if ((loc.state as { openAi?: boolean } | null)?.openAi) nav(loc.pathname, { replace: true, state: null }) }, []) // eslint-disable-line
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>(`#tab-${d}`)?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [d])
+  useEffect(() => {
+    if (!scrollTo) return
+    const el = document.getElementById(`item-${scrollTo}`)
+    if (el) {
+      const head = document.querySelector('header')?.getBoundingClientRect().height ?? 120
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - head - 8, behavior: 'smooth' })
+      el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+    }
+    setScrollTo(null)
+  }, [scrollTo])
+
+  const all = useMemo(() => rows(trip), [trip])
+  const dayRows = all.filter(r => r.day === d)
+  const routes = useMemo(() => dayRoutes(trip), [trip])
+  const pick = useCallback((rowId: string, dd: number) => { setDay(dd); setOpen(o => ({ ...o, [rowId]: true })); setScrollTo(rowId) }, [])
+  const selectDay = (i: number) => {
+    setDay(i)
+    const panel = document.getElementById('daypanel'), head = document.querySelector('header')?.getBoundingClientRect().height ?? 120
+    if (panel && panel.getBoundingClientRect().top < head) window.scrollTo({ top: panel.getBoundingClientRect().top + window.scrollY - head - 8 })
+  }
+  // 左右滑動切換日期
+  const touch = useRef<{ x: number; y: number; t: number } | null>(null)
+  const [slide, setSlide] = useState<'l' | 'r' | null>(null)
+  const goDay = (i: number, dir: 'l' | 'r') => { if (i < 0 || i >= n) return; setSlide(dir); selectDay(i) }
+  const onTouchStart = (e: React.TouchEvent) => {
+    const el = e.target as HTMLElement
+    if (el.closest('input,textarea,select,[data-noswipe]') || e.touches.length > 1) { touch.current = null; return }
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s0 = touch.current; touch.current = null
+    if (!s0) return
+    const dx = e.changedTouches[0].clientX - s0.x, dy = e.changedTouches[0].clientY - s0.y
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - s0.t > 800) return
+    if (dx < 0) goDay(d + 1, 'l'); else goDay(d - 1, 'r')
+  }
+  const onTabKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+    e.preventDefault()
+    const i = Math.max(0, Math.min(n - 1, d + (e.key === 'ArrowRight' ? 1 : -1)))
+    selectDay(i); setTimeout(() => document.getElementById(`tab-${i}`)?.focus(), 0)
+  }
+  const dt = dayDate(trip.meta.startDate, d)
+  const info = trip.content.days[d] ?? { title: '', tips: [] }
+  const ed = trip.dayEdits[d] ?? {}
+  const mode = modeOf(trip, d)
+  const showMode = dayHasModes(trip, d)
+  const w = wx.status !== 'off' ? wx.days[d] : undefined
+  const sunrise = w?.sunrise ?? info.sunrise, sunset = w?.sunset ?? info.sunset
+
+  const onImport = (p: ParsedImport) => { store.setContent(trip.id, p); setDay(0); setOpen({}); toast('已匯入 AI 規劃') }
+  const doExport = async (kind: 'kml' | 'json') => {
+    const r = kind === 'kml'
+      ? await saveFile(fileBase(trip) + '.kml', exportKml(trip), 'application/vnd.google-earth.kml+xml')
+      : await saveFile(fileBase(trip) + '.json', exportJson(trip), 'application/json')
+    toast(r === 'saved' ? (kind === 'kml' ? '已匯出 KML：到 Google 我的地圖 → 建立新地圖 → 匯入' : '已匯出 JSON') : r === 'declined' ? '已取消下載' : '這裡無法下載檔案', r === 'saved' ? 'ok' : 'bad')
+  }
+  const dayLink = gDir((routes[d] ?? []).map(p => p.place), mode)
+
+  const tabs = (
+    <div ref={tabsRef} role="tablist" aria-label="日期" onKeyDown={onTabKey} className="no-scrollbar mx-auto flex max-w-[1320px] gap-0.5 overflow-x-auto px-2 sm:px-5">
+      {Array.from({ length: n }, (_, i) => {
+        const di = dayDate(trip.meta.startDate, i)
+        const title = trip.dayEdits[i]?.title ?? trip.content.days[i]?.title
+        const wi = wx.status !== 'off' ? wx.days[i] : undefined
+        return (
+          <button key={i} role="tab" id={`tab-${i}`} aria-selected={i === d} aria-controls="daypanel" tabIndex={i === d ? 0 : -1} type="button" onClick={() => selectDay(i)}
+            className={cn('shrink-0 border-b-2 px-2.5 pb-2 pt-0.5 text-left transition-colors sm:px-3', i === d ? 'border-ink' : 'border-transparent text-mute hover:text-ink')}>
+            <span className="num flex items-center gap-1.5 font-serif text-base leading-tight sm:text-lg">
+              {fmtShort(di) || `Day ${i + 1}`}
+              {wi && <span className="flex items-center gap-0.5 font-sans text-[11px] text-mute"><WxIcon code={wi.code} className="size-3.5" />{wi.tmax}°</span>}
+            </span>
+            <span className="block max-w-[150px] truncate text-[11px] sm:max-w-[180px] sm:text-xs">{[fmtWeek(di), title].filter(Boolean).join('・')}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給 AI 規劃</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => doExport('kml')}><MapIcon />匯出 KML（Google 我的地圖）</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（備份）</DropdownMenuItem>
+        {!!trip.content.items.length && <DropdownMenuItem onSelect={() => setRestore(true)}><RotateCcw />還原規劃</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  return (
+    <>
+      <AppHeader title={trip.meta.name} sub={dateRange(trip.meta.startDate, n)} right={menu} below={tabs} />
+      <div className="mx-auto grid max-w-[1320px] lg:grid-cols-[380px_minmax(0,1fr)]">
+        {/* 左欄（手機在上）：花費、待預約、地圖 */}
+        <aside className="grid content-start gap-5 border-b border-line px-4 py-5 sm:px-6 lg:border-b-0 lg:border-r lg:py-7">
+          <CostPanel trip={trip} update={update} />
+          <Checklist trip={trip} update={update} />
+          <div>
+            <RouteMap trip={trip} activeDay={d} onPick={pick} />
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 text-xs sm:text-sm">
+              <span className="text-mute">第 {d + 1} 天路線・點編號跳到項目</span>
+              {dayLink && <a href={dayLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-primary hover:underline">Google 地圖開啟<ExternalLink className="size-3" aria-hidden /><span className="sr-only">（開新分頁）</span></a>}
+            </div>
+          </div>
+        </aside>
+
+        {/* 每日行程 */}
+        <section id="daypanel" role="tabpanel" aria-labelledby={`tab-${d}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
+          key={`day-${d}`} onAnimationEnd={() => setSlide(null)}
+          className={cn('touch-pan-y px-4 pb-10 pt-5 sm:px-6 lg:pt-7', slide === 'l' && 'slide-l', slide === 'r' && 'slide-r')}>
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+            <div className="min-w-0 flex-1">
+              <label htmlFor="day-title" className="sr-only">當日標題</label>
+              <Input id="day-title" key={`t${d}${trip.id}`} defaultValue={ed.title ?? info.title} placeholder="當日標題，例如：札幌 → 釧路"
+                onBlur={e => { const v = e.target.value.trim(); if (v !== (ed.title ?? info.title)) update(t => { t.dayEdits[d] = { ...t.dayEdits[d], title: v } }) }}
+                className="h-11 border-transparent px-0 font-serif text-xl hover:border-line focus:px-3 sm:text-2xl" />
+            </div>
+            {showMode && (
+              <div role="group" aria-label={`第 ${d + 1} 天交通方式`} className="mt-1 inline-flex overflow-hidden rounded-md border border-line">
+                {(['car', 'transit'] as Mode[]).map(m => (
+                  <button key={m} type="button" aria-pressed={mode === m} onClick={() => update(t => { const a = [...(t.dayModes ?? [])]; while (a.length < n) a.push(t.mode); a[d] = m; t.dayModes = a })}
+                    className={cn('h-9 px-3 text-sm', mode === m ? 'bg-primary text-primary-fg' : 'hover:bg-soft')}>{MODE_LABEL[m]}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-mute sm:text-sm">
+            {dt && <span className="num">{fmtShort(dt)}（{fmtWeek(dt).slice(1)}）</span>}
+            {!showMode && <span>{MODE_LABEL[mode]}</span>}
+            {sunrise && <span className="num inline-flex items-center gap-1"><Sunrise className="size-4" aria-hidden /><span className="sr-only">日出</span>{sunrise}</span>}
+            {sunset && <span className="num inline-flex items-center gap-1"><Sunset className="size-4" aria-hidden /><span className="sr-only">日落</span>{sunset}</span>}
+            {w && <span className="num inline-flex items-center gap-1 text-ink"><WxIcon code={w.code} />{weatherLabel(w.code)} {w.tmax}° / {w.tmin}°{w.pop != null && <span className="text-mute">・降水 {w.pop}%</span>}</span>}
+            {wx.status === 'loading' && !w && <span>天氣更新中…</span>}
+            {wx.status === 'error' && <span>目前無法取得天氣預報</span>}
+            <span className="inline-flex items-center gap-1">
+              <label htmlFor="day-night" className="whitespace-nowrap">住</label>
+              <Input id="day-night" key={`n${d}${trip.id}`} defaultValue={ed.night ?? info.night ?? ''} placeholder="當晚住宿地"
+                onBlur={e => { const v = e.target.value.trim(); if (v !== (ed.night ?? info.night ?? '')) update(t => { t.dayEdits[d] = { ...t.dayEdits[d], night: v } }) }}
+                className="h-8 w-36 border-transparent px-1 text-xs hover:border-line sm:text-sm" />
+            </span>
+          </div>
+          {w && <p className="mt-0.5 text-[11px] text-mute">天氣預報每天更新（Open-Meteo）</p>}
+          {!!info.tips.length && <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="提醒">{info.tips.map((t, i) => <li key={i}><StatusPill tone="info" label={t} className="whitespace-normal" /></li>)}</ul>}
+
+          {!trip.content.items.length && !dayRows.length ? (
+            <div className="mt-8 grid place-items-center gap-3 rounded-lg border border-dashed border-line px-6 py-12 text-center">
+              <p className="font-serif text-lg">還沒有行程</p>
+              <p className="max-w-sm text-sm text-mute">把需求交給 AI 規劃，每個交通、景點、用餐、住宿都會附上備案。</p>
+              <Button onClick={() => setAiOpen(true)}><Sparkles />交給 AI 規劃</Button>
+            </div>
+          ) : (
+            <div className="mt-3 border-t border-ink">
+              {dayRows.map((r, i) => (
+                <ItemCard key={r.entry.id} row={r} trip={trip} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
+                  open={!!open[r.entry.id]} onToggle={() => setOpen(o => ({ ...o, [r.entry.id]: !o[r.entry.id] }))} update={update} />
+              ))}
+              {!dayRows.length && <p className="py-8 text-sm text-mute">這天沒有項目</p>}
+            </div>
+          )}
+          <Button variant="outline" className="mt-4" onClick={() => setAddOpen(true)}><Plus />新增項目</Button>
+          <nav aria-label="切換日期" className="mt-8 flex items-center justify-between gap-2 border-t border-line pt-4 text-sm">
+            {d > 0 ? <Button variant="ghost" onClick={() => goDay(d - 1, 'r')}><ChevronLeft />{fmtShort(dayDate(trip.meta.startDate, d - 1)) || `Day ${d}`}</Button> : <span />}
+            <span className="text-xs text-mute lg:hidden">左右滑動切換日期</span>
+            {d < n - 1 ? <Button variant="ghost" onClick={() => goDay(d + 1, 'l')}>{fmtShort(dayDate(trip.meta.startDate, d + 1)) || `Day ${d + 2}`}<ChevronRight /></Button> : <span />}
+          </nav>
+        </section>
+      </div>
+
+      <AiDialog trip={trip} open={aiOpen} onOpenChange={setAiOpen} onImport={onImport} />
+      <AddItemDialog open={addOpen} onOpenChange={setAddOpen} day={d} update={update} onAdded={id => { setOpen(o => ({ ...o, [id]: true })); setScrollTo(id) }} />
+      <Confirm open={restore} onOpenChange={setRestore} title="還原成 AI 規劃的版本？" body="你選的方案、自訂方案、改過的時間、實際費用、略過、備註與自訂項目都會清掉。" confirmLabel="還原" danger
+        onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {} }); setOpen({}); toast('已還原') }} />
+    </>
+  )
+}

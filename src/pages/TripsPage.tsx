@@ -1,0 +1,116 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Copy, FileUp, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
+import type { Trip } from '@/lib/types'
+import { useStore, tripFromImport } from '@/lib/store'
+import { costs, dateRange, money, rows } from '@/lib/derive'
+import { parseTripJson } from '@/lib/parse'
+import { Button } from '@/components/ui/button'
+import { Label, Textarea } from '@/components/ui/input'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Confirm } from '@/components/Confirm'
+import { RouteMap } from '@/components/RouteMap'
+import { AppHeader } from '@/components/AppHeader'
+import { toast } from '@/lib/toast'
+
+const TRANS = { car: '自駕', transit: '大眾運輸', both: '自駕／大眾運輸' }
+
+export function TripsPage() {
+  const trips = useStore(s => s.trips)
+  const sorted = [...trips].sort((a, b) => b.updatedAt - a.updatedAt)
+  const [imp, setImp] = useState(false)
+  return (
+    <>
+    <AppHeader title="我的旅程" home={false} right={<>
+      <Button variant="outline" onClick={() => setImp(true)} aria-label="匯入行程檔" className="px-3 sm:px-4"><FileUp /><span className="hidden sm:inline">匯入行程檔</span></Button>
+      <Button asChild className="px-3 sm:px-4"><Link to="/new"><Plus />新增旅程</Link></Button>
+    </>} />
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+      {sorted.length ? (
+        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {sorted.map(t => <TripCard key={t.id} trip={t} />)}
+        </ul>
+      ) : (
+        <div className="mt-16 grid place-items-center gap-4 text-center">
+          <p className="font-serif text-xl">還沒有旅程</p>
+          <p className="text-mute">填寫需求，交給 AI 規劃；或匯入之前匯出的行程檔。</p>
+          <Button asChild><Link to="/new"><Plus />新增旅程</Link></Button>
+        </div>
+      )}
+      <ImportDialog open={imp} onOpenChange={setImp} />
+    </div>
+    </>
+  )
+}
+
+function TripCard({ trip }: { trip: Trip }) {
+  const { duplicate, remove } = useStore()
+  const [del, setDel] = useState(false)
+  const [img, setImg] = useState(true)
+  const n = rows(trip).length
+  const days = Math.max(trip.meta.days, trip.content.days.length)
+  return (
+    <li className="group relative overflow-hidden rounded-lg border border-line bg-bg transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.25)]">
+      <Link to={`/trip/${trip.id}`} className="block focus-visible:outline-offset-[-2px]">
+        <div className="aspect-[3/2] overflow-hidden bg-soft">
+          {trip.content.cover && img
+            ? <img src={trip.content.cover} alt="" onError={() => setImg(false)} className="h-full w-full object-cover" />
+            : <RouteMap trip={trip} activeDay={0} onPick={() => {}} compact />}
+        </div>
+        <div className="p-4">
+          <h2 className="pr-10 font-serif text-lg leading-snug sm:text-xl">{trip.meta.name}</h2>
+          <p className="num mt-1 text-sm text-mute">{dateRange(trip.meta.startDate, days)}</p>
+          <p className="num mt-3 text-sm">{[`${trip.people} 人`, TRANS[trip.meta.transport], `${n} 個項目`, `每人約 ${money(costs(trip).pp, trip.content.currency)}`].join('・')}</p>
+        </div>
+      </Link>
+      <div className="absolute right-2 top-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" aria-label={`「${trip.meta.name}」選單`} className="bg-bg/90"><MoreHorizontal /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => { duplicate(trip.id); toast('已複製一份') }}><Copy />複製一份</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDel(true)} className="text-bad"><Trash2 />刪除</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Confirm open={del} onOpenChange={setDel} title={`刪除「${trip.meta.name}」？`} body="刪除後無法復原。建議先在旅程頁匯出 JSON 備份。" confirmLabel="刪除" danger
+        onConfirm={() => { remove(trip.id); toast('已刪除') }} />
+    </li>
+  )
+}
+
+function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const add = useStore(s => s.add)
+  const nav = useNavigate()
+  const go = (t: string) => {
+    setErr('')
+    try {
+      const trip = tripFromImport(parseTripJson(t))
+      add(trip); onOpenChange(false); setText(''); nav(`/trip/${trip.id}`); toast('已匯入')
+    } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="匯入行程檔" description="選擇匯出的 JSON 檔，或直接貼上 AI 回覆的 JSON。">
+        <div className="grid gap-1.5">
+          <Label htmlFor="imp-file">選擇 JSON 檔</Label>
+          <input id="imp-file" type="file" accept=".json,application/json,text/plain" className="text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-line file:bg-bg file:px-3"
+            onChange={async e => { const f = e.target.files?.[0]; if (f) go(await f.text()); e.target.value = '' }} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="imp-text">或貼上文字</Label>
+          <Textarea id="imp-text" value={text} onChange={e => setText(e.target.value)} className="h-40 font-mono text-xs" placeholder='{"title": "...", ...}' />
+        </div>
+        {err && <p role="alert" className="text-sm text-bad">{err}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
+          <Button onClick={() => go(text)} disabled={!text.trim()}>建立新旅程</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
