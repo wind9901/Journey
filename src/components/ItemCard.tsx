@@ -133,7 +133,7 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
   const cur = trip.content.currency
   const links = [...(o.links ?? [])]
   const q = o.place && place?.query ? place.query : o.sub || o.name
-  const { data: ph, loading } = usePhotos(q, o.place ? place : undefined, kind !== 'transport')
+  const { data: ph, loading, error: phErr } = usePhotos(q, o.place ? place : undefined, kind !== 'transport')
   const mapHref = ph?.mapsUrl || (o.place && place ? gSearch(place) : gSearchName(q))
   return (
     <div className={cn('relative overflow-hidden rounded-lg border border-line bg-card', !!ph?.photos.length && 'sm:min-h-[240px]')}>
@@ -141,6 +141,7 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
         ? <><div className="sm:hidden"><PhotoStrip photos={ph.photos} alt={o.name} /></div><PhotoSide photos={ph.photos} alt={o.name} /></>
         : loading && <div className="aspect-[16/7] animate-pulse bg-soft sm:absolute sm:inset-y-0 sm:right-0 sm:aspect-auto sm:w-1/2 photo-side" aria-label="照片載入中" />)}
       <div className={cn('relative p-4', !!ph?.photos.length && 'sm:w-[52%]')}>
+      {phErr && <p role="status" className="mb-2 text-xs text-warn">{phErr}</p>}
       {o.image && imgOk && !ph?.photos.length && <img src={o.image} alt={o.name} onError={() => setImgOk(false)} className="mb-3 aspect-[3/2] w-full rounded-md object-cover" />}
       <p className="eyebrow">{label}</p>
       <h3 className="mt-1 font-serif text-base leading-snug sm:text-lg">{o.name}</h3>

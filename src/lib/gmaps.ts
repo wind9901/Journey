@@ -35,6 +35,7 @@ export function fetchPhotos(query: string, near?: { lat: number; lon: number }):
   if (!hasGoogleKey || !query) return Promise.resolve(null)
   const c = cached(query); if (c) return Promise.resolve(c)
   if (mem.has(query)) return mem.get(query)!
+  lastError = ''
   const p = (async () => {
     const maps = await loadMaps()
     const { Place } = await maps.importLibrary('places')
@@ -53,21 +54,33 @@ export function fetchPhotos(query: string, near?: { lat: number; lon: number }):
     }
     try { localStorage.setItem(PREFIX + query, JSON.stringify(out)) } catch { /* ignore */ }
     return out
-  })().catch(() => null)
+  })().catch((e: unknown) => {
+    mem.delete(query)
+    const msg = String((e as { message?: string })?.message ?? e)
+    console.warn('[行程手帖] 地點照片載入失敗：', msg)
+    lastError = /PERMISSION_DENIED|not been used|disabled|not authorized|ApiTargetBlocked|API_KEY/i.test(msg)
+      ? '金鑰沒有 Places API (New) 的權限：請在 Google Cloud 啟用 Places API (New)，並在金鑰的 API 限制加勾它'
+      : /RefererNotAllowed|referer/i.test(msg) ? '金鑰的網站限制不包含這個網址'
+      : /billing/i.test(msg) ? '這個 Google Cloud 專案還沒綁定付款方式'
+      : '照片載入失敗（' + msg.slice(0, 120) + '）'
+    throw e
+  }).catch(() => null)
   mem.set(query, p)
   return p
 }
+export let lastError = ''
 
 export function usePhotos(query: string, near?: { lat: number; lon: number }, enabled = true) {
   const [data, setData] = useState<PlacePhotos | null>(() => (enabled ? cached(query) : null))
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     if (!enabled || !hasGoogleKey || !query) return
     let alive = true
     const c = cached(query); if (c) { setData(c); return }
     setLoading(true)
-    fetchPhotos(query, near).then(r => { if (alive) { setData(r); setLoading(false) } })
+    fetchPhotos(query, near).then(r => { if (alive) { setData(r); setLoading(false); setError(r ? '' : lastError) } })
     return () => { alive = false }
   }, [query, enabled]) // eslint-disable-line
-  return { data, loading }
+  return { data, loading, error }
 }
