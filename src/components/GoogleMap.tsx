@@ -1,27 +1,11 @@
 /* Google Maps JS API 版地圖：建置時設定 VITE_GOOGLE_MAPS_API_KEY 才會使用，否則改用 SVG 示意地圖。 */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { dayRoutes, km } from '@/lib/derive'
+import { dayFocus, dayRoutes, km } from '@/lib/derive'
 import type { MapProps } from './RouteMap'
+import { loadMaps } from '@/lib/gmaps'
 
-const KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? ''
-export const hasGoogleKey = !!KEY
-
+export { hasGoogleKey } from '@/lib/gmaps'
 /* eslint-disable @typescript-eslint/no-explicit-any */
-let loader: Promise<any> | null = null
-function loadMaps(): Promise<any> {
-  if (loader) return loader
-  loader = new Promise((res, rej) => {
-    const w = window as any
-    if (w.google?.maps) return res(w.google.maps)
-    const s = document.createElement('script')
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(KEY)}&v=weekly`
-    s.async = true
-    s.onload = () => (w.google?.maps ? res(w.google.maps) : rej(new Error('maps')))
-    s.onerror = () => rej(new Error('maps'))
-    document.head.appendChild(s)
-  })
-  return loader
-}
 
 export function GoogleMap({ trip, activeDay, onPick }: MapProps) {
   const el = useRef<HTMLDivElement>(null)
@@ -51,14 +35,15 @@ export function GoogleMap({ trip, activeDay, onPick }: MapProps) {
           layers.current.push(m)
         })
       })
-      // fitBounds：排除遠方的出發地
-      const all = routes.flat().map(p => p.place)
-      if (all.length) {
-        const c = { lat: all.reduce((a, p) => a + p.lat, 0) / all.length, lon: all.reduce((a, p) => a + p.lon, 0) / all.length }
-        const ds = all.map(p => km(c, p)).sort((a, b) => a - b), md = ds[Math.floor(ds.length / 2)]
-        const near = all.filter(p => km(c, p) <= Math.max(md * 4, 60))
-        const b = new g.LatLngBounds(); (near.length > 1 ? near : all).forEach(p => b.extend({ lat: p.lat, lng: p.lon }))
-        map.current.fitBounds(b, 32)
+      // fitBounds：縮放到當天的行程區域（排除遠方的點）
+      const focus = dayFocus(routes, activeDay)
+      if (focus.length) {
+        const c = { lat: focus.reduce((a, p) => a + p.lat, 0) / focus.length, lon: focus.reduce((a, p) => a + p.lon, 0) / focus.length }
+        const ds = focus.map(p => km(c, p)).sort((a, b) => a - b), md = ds[Math.floor(ds.length / 2)]
+        const near = focus.filter(p => km(c, p) <= Math.max(md * 4, 25))
+        const pts = near.length ? near : focus
+        if (pts.length === 1) { map.current.setCenter({ lat: pts[0].lat, lng: pts[0].lon }); map.current.setZoom(13) }
+        else { const b = new g.LatLngBounds(); pts.forEach(p => b.extend({ lat: p.lat, lng: p.lon })); map.current.fitBounds(b, 36) }
       }
     }).catch(() => alive && setFailed(true))
     return () => { alive = false }

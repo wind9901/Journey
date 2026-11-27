@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Cloud, Route, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { useStore } from '@/lib/store'
@@ -179,20 +179,23 @@ function TripView({ trip }: { trip: Trip }) {
           key={`day-${d}`} onAnimationEnd={() => setSlide(null)}
           className={cn('touch-pan-y px-4 pb-10 pt-5 sm:px-6 lg:pt-7', slide === 'l' && 'slide-l', slide === 'r' && 'slide-r')}>
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
               <label htmlFor="day-title" className="sr-only">當日標題</label>
               <Input id="day-title" key={`t${d}${trip.id}`} defaultValue={ed.title ?? info.title} placeholder="當日標題，例如：札幌 → 釧路"
                 onBlur={e => { const v = e.target.value.trim(); if (v !== (ed.title ?? info.title)) update(t => { t.dayEdits[d] = { ...t.dayEdits[d], title: v } }) }}
                 className="h-11 border-transparent px-0 font-serif text-xl hover:border-line focus:px-3 sm:text-2xl" />
             </div>
+            <div className="flex items-center gap-1.5 sm:mt-1">
+            {dayLink && <Button asChild size="sm" variant="outline"><a href={dayLink} target="_blank" rel="noopener noreferrer"><Route />當天路線<span className="sr-only">（Google 地圖，開新分頁）</span></a></Button>}
             {showMode && (
-              <div role="group" aria-label={`第 ${d + 1} 天交通方式`} className="mt-1 inline-flex overflow-hidden rounded-md border border-line">
+              <div role="group" aria-label={`第 ${d + 1} 天交通方式`} className="inline-flex overflow-hidden rounded-md border border-line">
                 {(['car', 'transit'] as Mode[]).map(m => (
                   <button key={m} type="button" aria-pressed={mode === m} onClick={() => update(t => { const a = [...(t.dayModes ?? [])]; while (a.length < n) a.push(t.mode); a[d] = m; t.dayModes = a })}
                     className={cn('h-9 px-3 text-sm', mode === m ? 'bg-primary text-primary-fg' : 'hover:bg-soft')}>{MODE_LABEL[m]}</button>
                 ))}
               </div>
             )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-mute sm:text-sm">
             {dt && <span className="num">{fmtShort(dt)}（{fmtWeek(dt).slice(1)}）</span>}
@@ -239,7 +242,7 @@ function TripView({ trip }: { trip: Trip }) {
       <AiDialog trip={trip} open={aiOpen} onOpenChange={setAiOpen} onImport={onImport} />
       <AddItemDialog open={addOpen} onOpenChange={setAddOpen} day={d} update={update} onAdded={id => { setOpen(o => ({ ...o, [id]: true })); setScrollTo(id) }} />
       <Confirm open={restore} onOpenChange={setRestore} title="還原成 AI 規劃的版本？" body="你選的方案、自訂方案、改過的時間、實際費用、略過、備註與自訂項目都會清掉。" confirmLabel="還原" danger
-        onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {} }); setOpen({}); toast('已還原') }} />
+        onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }); setOpen({}); toast('已還原') }} />
     </>
   )
 }

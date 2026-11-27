@@ -7,7 +7,8 @@ import { uid } from '@/lib/utils'
 
 export function Checklist({ trip, update }: { trip: Trip; update: (fn: (t: Trip) => void) => void }) {
   const [txt, setTxt] = useState('')
-  const list = [...trip.content.checklist.map(c => ({ ...c, custom: false })), ...trip.extraChecks.map(c => ({ ...c, due: undefined, custom: true }))]
+  const hidden = new Set(trip.hiddenChecks ?? [])
+  const list = [...trip.content.checklist.filter(c => !hidden.has(c.id)).map(c => ({ ...c, custom: false })), ...trip.extraChecks.map(c => ({ ...c, due: undefined, custom: true }))]
   const done = list.filter(c => trip.checks[c.id]).length
   const add = () => { const v = txt.trim(); if (!v) return; update(t => { t.extraChecks.push({ id: uid(), label: v.slice(0, 160) }) }); setTxt('') }
   return (
@@ -24,7 +25,11 @@ export function Checklist({ trip, update }: { trip: Trip; update: (fn: (t: Trip)
             <label htmlFor={'c-' + c.id} className={`flex-1 text-sm ${trip.checks[c.id] ? 'text-mute line-through' : ''}`}>
               {c.label}{c.due && <span className="ml-2 text-xs text-mute">・{c.due}</span>}
             </label>
-            {c.custom && <Button variant="ghost" size="icon" aria-label={`刪除待辦：${c.label}`} onClick={() => update(t => { t.extraChecks = t.extraChecks.filter(x => x.id !== c.id); delete t.checks[c.id] })}><X /></Button>}
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-mute" aria-label={`刪除待辦：${c.label}`} onClick={() => update(t => {
+              if (c.custom) t.extraChecks = t.extraChecks.filter(x => x.id !== c.id)
+              else t.hiddenChecks = [...(t.hiddenChecks ?? []), c.id]
+              delete t.checks[c.id]
+            })}><X /></Button>
           </li>
         ))}
         {!list.length && <li className="py-3 text-sm text-mute">目前沒有待預約項目</li>}

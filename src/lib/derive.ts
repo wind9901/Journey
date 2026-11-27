@@ -153,6 +153,15 @@ export function dayRoutes(trip: Trip): RoutePoint[][] {
   return res
 }
 
+/** 地圖要縮放的範圍：當天的地點（不含前一天接過來的起點，除非當天只有它） */
+export function dayFocus(routes: RoutePoint[][], day: number): Place[] {
+  const r = routes[day] ?? []
+  const own = r.filter(p => p.n).map(p => p.place)
+  if (own.length >= 2) return own
+  if (r.length) return r.map(p => p.place)
+  return routes.flat().map(p => p.place)
+}
+
 /* ---------- Google 地圖連結 ---------- */
 export const gq = (p: Place) => p.query || p.label || `${p.lat},${p.lon}`
 export const gSearch = (p: Place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gq(p))}`

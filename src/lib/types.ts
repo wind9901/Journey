@@ -101,6 +101,7 @@ export interface Trip {
   plan: PlanEntry[]
   checks: Record<string, boolean>
   extraChecks: { id: string; label: string }[]
+  hiddenChecks?: string[] // 刪除的 AI 待辦
   dayEdits: Record<string, { title?: string; night?: string }>
   createdAt: number
   updatedAt: number

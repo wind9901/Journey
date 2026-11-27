@@ -129,6 +129,7 @@ export const useStore = create<State>((set, get) => {
       const checkMap = new Map<string, string>()
       c.content.checklist.forEach(x => { const n = uid(); checkMap.set(x.id, n); x.id = n })
       c.extraChecks.forEach(x => { const n = uid(); checkMap.set(x.id, n); x.id = n })
+      c.hiddenChecks = (c.hiddenChecks ?? []).map(k => checkMap.get(k) ?? k)
       c.checks = Object.fromEntries(Object.entries(c.checks).map(([k, v]) => [checkMap.get(k) ?? k, v]))
       c.plan.forEach(e => { e.id = uid() })
       c.id = uid(); c.meta.name = c.meta.name + '（複製）'; c.createdAt = c.updatedAt = Date.now()
@@ -138,6 +139,7 @@ export const useStore = create<State>((set, get) => {
       t.content = p.content
       t.plan = buildPlan(p.content)
       t.checks = {}
+      t.hiddenChecks = []
       t.dayEdits = {}
       t.meta.days = Math.max(1, p.content.days.length)
       if (p.title && !t.meta.name) t.meta.name = p.title

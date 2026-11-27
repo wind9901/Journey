@@ -5,7 +5,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: 'var(--bg)', ink: 'var(--ink)', mute: 'var(--mute)', line: 'var(--line)', soft: 'var(--soft)',
+        bg: 'var(--bg)', ink: 'var(--ink)', mute: 'var(--mute)', line: 'var(--line)', soft: 'var(--soft)', card: 'var(--card)',
         primary: { DEFAULT: 'var(--primary)', fg: 'var(--primary-fg)' },
         ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)', info: 'var(--info)', off: 'var(--off)',
         c1: 'var(--c-transport)', c2: 'var(--c-hotel)', c3: 'var(--c-meal)', c4: 'var(--c-sight)',

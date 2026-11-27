@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, ChevronDown, Plus, EyeOff, Eye, ExternalLink, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
-import { dayDate, fmtShort, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
+import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
+import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
 import { StatusPill } from '@/components/ui/status'
@@ -26,12 +27,21 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
   const optIdx = item && opt ? row.options.indexOf(opt) : 0
   const swap = (o?: Row) => o && update(t => { const a = entryOf(t, entry.id), b = entryOf(t, o.entry.id); a.time = o.time; b.time = row.time })
   const bodyId = `body-${entry.id}`
+  const from = placeOf(trip.content, item?.from), to = placeOf(trip.content, item?.to)
+  const mapHref = row.kind === 'transport' && from && to ? gDir([from, to], row.mode)
+    : row.place ? gSearch(row.place) : gSearchName(opt?.sub || row.name)
 
   return (
     <article id={`item-${entry.id}`} className={cn('fade-in grid grid-cols-[46px_minmax(0,1fr)] gap-x-2.5 border-b border-line py-4 sm:grid-cols-[64px_minmax(0,1fr)] sm:gap-x-4', row.skipped && 'opacity-60')}>
-      <div className="num pt-0.5 font-serif text-base sm:text-lg">{row.time}</div>
+      <div className="pt-0.5">
+        {open
+          ? <input type="time" aria-label="時間" value={row.time} onChange={e => e.target.value && update(t => { entryOf(t, entry.id).time = e.target.value })}
+              className="time-in num w-full rounded border-b border-dashed border-mute bg-transparent p-0 font-serif text-base sm:text-lg" />
+          : <span className="num font-serif text-base sm:text-lg">{row.time}</span>}
+      </div>
       <div>
-        <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId} className="flex w-full items-start justify-between gap-3 text-left">
+        <div className="flex items-start gap-1">
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId} className="flex min-w-0 flex-1 items-start justify-between gap-3 text-left">
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-xs text-mute">
               <KindIcon kind={row.kind} icon={opt?.icon} className="size-3.5" />{KIND_SHORT[row.kind]}
@@ -48,6 +58,9 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
             <ChevronDown className={cn('size-4 text-mute transition-transform', open && 'rotate-180')} aria-hidden />
           </span>
         </button>
+        <a href={mapHref} target="_blank" rel="noopener noreferrer" aria-label={`在 Google 地圖開啟：${row.name}（開新分頁）`} title="Google 地圖"
+          className="-mr-2 -mt-1 grid h-11 w-11 shrink-0 place-items-center rounded-md text-primary hover:bg-soft"><MapPin className="size-5" aria-hidden /></a>
+        </div>
 
         {open && (
           <div id={bodyId} className="mt-4 space-y-4">
@@ -70,7 +83,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
               setAdding(false)
             }} />}
 
-            {opt ? <OptionDetail o={opt} trip={trip} label={opt.id.startsWith('u-') ? '自訂方案' : optIdx === 0 ? '主方案' : `備案 ${optIdx}`} fallbackPlace={item?.place}
+            {opt ? <OptionDetail kind={row.kind} o={opt} trip={trip} label={opt.id.startsWith('u-') ? '自訂方案' : optIdx === 0 ? '主方案' : `備案 ${optIdx}`} fallbackPlace={item?.place}
               onDelete={opt.id.startsWith('u-') ? () => update(t => { const e = entryOf(t, entry.id); e.extra = (e.extra ?? []).filter(x => x.id !== opt.id); for (const k of Object.keys(e.sel) as (keyof typeof e.sel)[]) if (e.sel[k] === opt.id) delete e.sel[k] }) : undefined} />
               : entry.custom && <CustomDetail row={row} trip={trip} />}
 
@@ -81,25 +94,19 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
                   onBlur={e => { const v = e.target.value.trim(); const n = v === '' ? undefined : Math.max(0, Math.round(+v || 0)); if (n !== entry.actual) update(t => { const x = entryOf(t, entry.id); if (n == null) delete x.actual; else x.actual = n }) }} />
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="grid gap-1">
-                <Label htmlFor={`t-${entry.id}`}>時間</Label>
-                <Input id={`t-${entry.id}`} type="time" value={row.time} onChange={e => e.target.value && update(t => { entryOf(t, entry.id).time = e.target.value })} />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor={`d-${entry.id}`}>日期</Label>
-                <Select id={`d-${entry.id}`} value={entry.day} onChange={e => update(t => { entryOf(t, entry.id).day = +e.target.value })}>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="調整">
+              <Button variant="outline" size="sm" className="w-9 px-0" aria-label="和上一個項目交換時段" disabled={!prev} onClick={() => swap(prev)}><ArrowUp /></Button>
+              <Button variant="outline" size="sm" className="w-9 px-0" aria-label="和下一個項目交換時段" disabled={!next} onClick={() => swap(next)}><ArrowDown /></Button>
+              <Button variant="outline" size="sm" aria-pressed={row.skipped} onClick={() => update(t => { const e = entryOf(t, entry.id); e.skipped = !e.skipped })}>
+                {row.skipped ? <><Eye />恢復</> : <><EyeOff />略過</>}
+              </Button>
+              <label className="relative inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-sm">
+                <CalendarDays className="size-4" aria-hidden /><span className="sr-only">移到日期</span>
+                <select value={entry.day} onChange={e => update(t => { entryOf(t, entry.id).day = +e.target.value })} className="appearance-none bg-transparent pr-1 text-sm outline-none">
                   {Array.from({ length: nDays }, (_, i) => <option key={i} value={i}>{fmtShort(dayDate(trip.meta.startDate, i)) || `Day ${i + 1}`}</option>)}
-                </Select>
-              </div>
-              <div className="col-span-2 flex items-end gap-1.5">
-                <Button variant="outline" size="icon" aria-label="和上一個項目交換時段" disabled={!prev} onClick={() => swap(prev)}><ArrowUp /></Button>
-                <Button variant="outline" size="icon" aria-label="和下一個項目交換時段" disabled={!next} onClick={() => swap(next)}><ArrowDown /></Button>
-                <Button variant="outline" aria-pressed={row.skipped} onClick={() => update(t => { const e = entryOf(t, entry.id); e.skipped = !e.skipped })}>
-                  {row.skipped ? <><Eye />恢復</> : <><EyeOff />略過</>}
-                </Button>
-                {entry.custom && <Button variant="danger" size="icon" aria-label="刪除自訂項目" onClick={() => setDel(true)}><Trash2 /></Button>}
-              </div>
+                </select>
+              </label>
+              {entry.custom && <Button variant="danger" size="sm" className="w-9 px-0" aria-label="刪除自訂項目" onClick={() => setDel(true)}><Trash2 /></Button>}
             </div>
             <div className="grid gap-1">
               <Label htmlFor={`n-${entry.id}`}>備註</Label>
@@ -115,14 +122,21 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
   )
 }
 
-function OptionDetail({ o, trip, label, fallbackPlace, onDelete }: { o: Option; trip: Trip; label: string; fallbackPlace?: string; onDelete?: () => void }) {
+function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Option; trip: Trip; label: string; fallbackPlace?: string; onDelete?: () => void; kind: Row['kind'] }) {
   const [imgOk, setImgOk] = useState(true)
   const place = placeOf(trip.content, o.place ?? fallbackPlace)
   const cur = trip.content.currency
   const links = [...(o.links ?? [])]
+  const q = o.place && place?.query ? place.query : o.sub || o.name
+  const { data: ph, loading } = usePhotos(q, o.place ? place : undefined, kind !== 'transport')
+  const mapHref = ph?.mapsUrl || (o.place && place ? gSearch(place) : gSearchName(q))
   return (
-    <div className="rounded-lg border border-line p-4">
-      {o.image && imgOk && <img src={o.image} alt={o.name} onError={() => setImgOk(false)} className="mb-3 aspect-[3/2] w-full rounded-md object-cover" />}
+    <div className="overflow-hidden rounded-lg border border-line bg-card">
+      {kind !== 'transport' && hasGoogleKey && (ph?.photos.length
+        ? <PhotoStrip photos={ph.photos} alt={o.name} />
+        : loading && <div className="aspect-[16/7] animate-pulse bg-soft" aria-label="照片載入中" />)}
+      <div className="p-4">
+      {o.image && imgOk && !ph?.photos.length && <img src={o.image} alt={o.name} onError={() => setImgOk(false)} className="mb-3 aspect-[3/2] w-full rounded-md object-cover" />}
       <p className="eyebrow">{label}</p>
       <h3 className="mt-1 font-serif text-base leading-snug sm:text-lg">{o.name}</h3>
       {o.sub && <p className="text-sm text-mute">{o.sub}</p>}
@@ -134,12 +148,30 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete }: { o: Option; 
         {o.rating && (o.rating.score || o.rating.source) && <Line k="評分"><span className="inline-flex items-center gap-1"><Star className="size-3.5" aria-hidden /><span className="num">{o.rating.score}</span></span>{o.rating.source && <span className="text-mute">（{o.rating.source}）</span>}</Line>}
       </dl>
       {!!o.details?.length && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{o.details.map((d, i) => <li key={i}>{d}</li>)}</ul>}
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button asChild size="sm"><a href={mapHref} target="_blank" rel="noopener noreferrer"><MapPin />Google 地圖<span className="sr-only">（開新分頁）</span></a></Button>
+        <Button asChild size="sm" variant="outline"><a href={gPhotos(q)} target="_blank" rel="noopener noreferrer">更多照片<ExternalLink className="size-3" /><span className="sr-only">（開新分頁）</span></a></Button>
         {links.map((l, i) => <ExtLink key={i} href={l.url}>{l.label}</ExtLink>)}
-        <ExtLink href={place ? gSearch(place) : gSearchName(o.sub || o.name)}>Google 地圖</ExtLink>
-        <ExtLink href={gPhotos(place?.query || o.sub || o.name)}>實景照片</ExtLink>
         {onDelete && <Button variant="link" size="sm" className="h-8 text-bad" onClick={onDelete}><Trash2 />刪除這個自訂方案</Button>}
       </div>
+      </div>
+    </div>
+  )
+}
+
+function PhotoStrip({ photos, alt }: { photos: { url: string; by: string; byUrl?: string }[]; alt: string }) {
+  const [bad, setBad] = useState<Record<number, boolean>>({})
+  const list = photos.map((p, i) => ({ ...p, i })).filter(p => !bad[p.i])
+  if (!list.length) return null
+  return (
+    <div className="no-scrollbar flex snap-x snap-mandatory gap-1 overflow-x-auto" data-noswipe aria-label={`${alt} 的照片`}>
+      {list.map(p => (
+        <figure key={p.i} className={cn('relative m-0 shrink-0 snap-start', list.length > 1 ? 'w-[82%] sm:w-[62%]' : 'w-full')}>
+          <img src={p.url} alt={`${alt}（${p.i + 1}）`} loading="lazy" onError={() => setBad(b => ({ ...b, [p.i]: true }))} className="aspect-[3/2] w-full object-cover" />
+          {p.by && <figcaption className="absolute bottom-1 right-1 max-w-[90%] truncate rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white">
+            {p.byUrl ? <a href={p.byUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.by}</a> : p.by}・Google</figcaption>}
+        </figure>
+      ))}
     </div>
   )
 }

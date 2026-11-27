@@ -58,7 +58,7 @@ export function exportJson(trip: Trip) {
       title: ed.title ?? d.title, night: ed.night ?? d.night ?? '', sunrise: d.sunrise ?? '', sunset: d.sunset ?? '', tips: d.tips,
     }
   })
-  const checklist = [...c.checklist.map(x => ({ label: x.label, due: x.due ?? '' })), ...trip.extraChecks.map(x => ({ label: x.label, due: '' }))]
+  const checklist = [...c.checklist.filter(x => !(trip.hiddenChecks ?? []).includes(x.id)).map(x => ({ label: x.label, due: x.due ?? '' })), ...trip.extraChecks.map(x => ({ label: x.label, due: '' }))]
   return JSON.stringify({
     title: trip.meta.name, currency: c.currency, ...(c.cover ? { cover: c.cover } : {}),
     days, places, items, checklist, meta: trip.meta, people: trip.people, mode: trip.mode, dayModes: trip.dayModes,

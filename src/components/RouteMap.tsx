@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Place, Trip } from '@/lib/types'
-import { dayRoutes, km, rows, type RoutePoint } from '@/lib/derive'
-import { GoogleMap, hasGoogleKey } from './GoogleMap'
+import { dayFocus, dayRoutes, km, rows, type RoutePoint } from '@/lib/derive'
+import { GoogleMap } from './GoogleMap'
+import { hasGoogleKey } from '@/lib/gmaps'
 
 export interface MapProps { trip: Trip; activeDay: number; onPick: (rowId: string, day: number) => void; compact?: boolean }
 
@@ -28,7 +29,7 @@ export function project(points: Place[], W: number, H: number, pad: number) {
   const center = { lat: lat[Math.floor(lat.length / 2)] ?? 0, lon: lon[Math.floor(lon.length / 2)] ?? 0 }
   const ds = points.map(p => km(center, p)).sort((a, b) => a - b)
   const md = ds[Math.floor(ds.length / 2)] ?? 0
-  const thr = Math.max(md * 4, 60)
+  const thr = Math.max(md * 4, 25)
   let near = points.filter(p => km(center, p) <= thr)
   if (near.length < 2) near = points
   const lat0 = near.reduce((a, p) => a + p.lat, 0) / Math.max(1, near.length)
@@ -47,7 +48,7 @@ export function project(points: Place[], W: number, H: number, pad: number) {
     const t = Math.min(dx ? ((dx > 0 ? W - m : m) - cx) / dx : Infinity, dy ? ((dy > 0 ? H - m : m) - cy) / dy : Infinity)
     return [cx + dx * t, cy + dy * t]
   }
-  return { pos, isFar, s, center }
+  return { pos, raw, isFar, s, center }
 }
 
 function SvgMap({ trip, activeDay, onPick, compact }: MapProps) {
@@ -69,9 +70,12 @@ function SvgMap({ trip, activeDay, onPick, compact }: MapProps) {
   )
 
   const pad = compact ? 14 : 40
-  const { pos, isFar, s, center } = project(pts, W, H, pad)
-  const line = (r: RoutePoint[]) => r.map(p => pos(p.place).map(v => v.toFixed(1)).join(',')).join(' ')
+  const focus = compact ? pts : dayFocus(routes, activeDay)
+  const { pos, raw, isFar, s, center } = project(focus.length ? focus : pts, W, H, pad)
   const act = routes[activeDay] ?? []
+  const actKeys = new Set(act.map(p => p.key))
+  const at = (pl: Place, key?: string) => (compact || (key && actKeys.has(key)) ? pos(pl) : raw(pl))
+  const line = (r: RoutePoint[]) => r.map(p => at(p.place, p.key).map(v => v.toFixed(1)).join(',')).join(' ')
 
   if (compact) {
     return (
@@ -119,7 +123,7 @@ function SvgMap({ trip, activeDay, onPick, compact }: MapProps) {
         {routes.map((r, i) => i === activeDay ? null : (
           <g key={i}>
             <polyline points={line(r)} fill="none" stroke="var(--off)" strokeWidth={1.2} strokeDasharray="4 4" />
-            {r.map((p, k) => { const [x, y] = pos(p.place); return <circle key={k} cx={x} cy={y} r={2.5} fill="var(--off)" /> })}
+            {r.map((p, k) => { const [x, y] = at(p.place, p.key); return <circle key={k} cx={x} cy={y} r={2.5} fill="var(--off)" /> })}
           </g>
         ))}
         {/* 當天：主色實線＋編號 */}

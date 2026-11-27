@@ -51,7 +51,7 @@ function TripCard({ trip }: { trip: Trip }) {
   const n = rows(trip).length
   const days = Math.max(trip.meta.days, trip.content.days.length)
   return (
-    <li className="group relative overflow-hidden rounded-lg border border-line bg-bg transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.25)]">
+    <li className="group relative overflow-hidden rounded-lg border border-line bg-card transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.25)]">
       <Link to={`/trip/${trip.id}`} className="block focus-visible:outline-offset-[-2px]">
         <div className="aspect-[3/2] overflow-hidden bg-soft">
           {trip.content.cover && img

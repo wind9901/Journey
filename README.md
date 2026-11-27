@@ -34,6 +34,13 @@ npm run dev
    名稱 `VITE_GOOGLE_MAPS_API_KEY`，值貼上金鑰。
 4. 到 **Actions** 重新執行部署（或 push 任何修改）。
 
+### 地點照片（選填，用同一把地圖金鑰）
+
+每個景點／餐廳／住宿方案展開後會顯示 Google 地圖上的地點照片。
+1. Google Cloud Console →「API 和服務 → 程式庫」啟用 **Places API (New)**。
+2. 到地圖金鑰的「API 限制」，除了 Maps JavaScript API，再勾 **Places API (New)**。
+照片只在展開方案時載入，並在瀏覽器快取 7 天，以節省用量。
+
 沒有金鑰時會用 SVG 示意地圖，並可用「Google 地圖開啟」連結或匯出 KML 到 Google 我的地圖。
 
 ## Google Drive 同步
