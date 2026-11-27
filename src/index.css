@@ -35,7 +35,7 @@ input,select,textarea{font-size:16px}
 .tone-bad{color:var(--bad);background:color-mix(in oklch,var(--bad) 11%,transparent)}
 .tone-info{color:var(--info);background:color-mix(in oklch,var(--info) 11%,transparent)}
 .tone-off{color:var(--mute);background:color-mix(in oklch,var(--off) 16%,transparent)}
-.glass{background-color:var(--bg);background-image:var(--paper);background-size:540px 540px;background-attachment:fixed}
+.glass{background-color:var(--bg);background-image:var(--paper);background-size:540px 540px}
 .bg-solid{background-color:var(--solid)}
 @media (max-width:639px){body{font-size:15px}}
 .no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}
@@ -49,3 +49,4 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .fade-edges{-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);mask-composite:intersect}
 .photo-side{-webkit-mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);mask-composite:intersect}
 #main:focus,#main:focus-visible{outline:none}
+.app-title{font-family:"Noto Serif TC",serif;font-weight:600;line-height:1.45;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:none;color:var(--ink)}

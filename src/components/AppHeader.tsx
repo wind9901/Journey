@@ -8,7 +8,7 @@ export function AppHeader({ title, sub, right, below, home = true }: { title: st
       <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] sm:h-16 sm:gap-3 sm:px-6">
         {home && <Link to="/" aria-label="首頁" className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-soft"><House className="size-5" aria-hidden /></Link>}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate py-0.5 font-serif text-lg font-semibold leading-snug sm:text-xl">{title}</h1>
+          <h1 className="app-title overflow-hidden text-ellipsis whitespace-nowrap pt-1 text-lg sm:text-xl">{title}</h1>
           {sub && <p className="num truncate text-xs text-mute">{sub}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
