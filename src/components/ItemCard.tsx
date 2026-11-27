@@ -164,12 +164,12 @@ function PhotoStrip({ photos, alt }: { photos: { url: string; by: string; byUrl?
   const list = photos.map((p, i) => ({ ...p, i })).filter(p => !bad[p.i])
   if (!list.length) return null
   return (
-    <div className="no-scrollbar flex snap-x snap-mandatory gap-1 overflow-x-auto" data-noswipe aria-label={`${alt} 的照片`}>
+    <div className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto" data-noswipe aria-label={`${alt} 的照片`}>
       {list.map(p => (
-        <figure key={p.i} className={cn('relative m-0 shrink-0 snap-start', list.length > 1 ? 'w-[82%] sm:w-[62%]' : 'w-full')}>
-          <img src={p.url} alt={`${alt}（${p.i + 1}）`} loading="lazy" onError={() => setBad(b => ({ ...b, [p.i]: true }))} className="aspect-[3/2] w-full object-cover" />
-          {p.by && <figcaption className="absolute bottom-1 right-1 max-w-[90%] truncate rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white">
-            {p.byUrl ? <a href={p.byUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.by}</a> : p.by}・Google</figcaption>}
+        <figure key={p.i} className={cn('m-0 shrink-0 snap-start', list.length > 1 ? 'w-[82%] sm:w-[62%]' : 'w-full')}>
+          <img src={p.url} alt={`${alt}（${p.i + 1}）`} loading="lazy" onError={() => setBad(b => ({ ...b, [p.i]: true }))} className="fade-edges aspect-[3/2] w-full object-cover" />
+          {p.by && <figcaption className="-mt-3 truncate px-4 text-[10px] text-mute">
+            照片：{p.byUrl ? <a href={p.byUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.by}</a> : p.by}・Google</figcaption>}
         </figure>
       ))}
     </div>
