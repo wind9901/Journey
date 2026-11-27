@@ -22,8 +22,8 @@ export function loadMaps(): Promise<any> {
 }
 
 /* ---------- 地點照片（Places API New） ---------- */
-export interface PlacePhotos { photos: { url: string; by: string; byUrl?: string }[]; mapsUrl?: string; at: number }
-const PREFIX = 'trip-notes-photo:'
+export interface PlacePhotos { photos: { url: string; by: string; byUrl?: string }[]; mapsUrl?: string; rating?: number; ratingCount?: number; at: number }
+const PREFIX = 'trip-notes-place2:'
 const TTL = 7 * 86400_000
 const mem = new Map<string, Promise<PlacePhotos | null>>()
 
@@ -39,7 +39,7 @@ export function fetchPhotos(query: string, near?: { lat: number; lon: number }):
   const p = (async () => {
     const maps = await loadMaps()
     const { Place } = await maps.importLibrary('places')
-    const req: any = { textQuery: query, fields: ['displayName', 'photos', 'googleMapsURI'], maxResultCount: 1, language: 'zh-TW' }
+    const req: any = { textQuery: query, fields: ['displayName', 'photos', 'googleMapsURI', 'rating', 'userRatingCount'], maxResultCount: 1, language: 'zh-TW' }
     if (near) req.locationBias = { center: { lat: near.lat, lng: near.lon }, radius: 5000 }
     const { places } = await Place.searchByText(req)
     const pl = places?.[0]
@@ -50,7 +50,8 @@ export function fetchPhotos(query: string, near?: { lat: number; lon: number }):
         by: ph.authorAttributions?.[0]?.displayName ?? '',
         byUrl: ph.authorAttributions?.[0]?.uri,
       })),
-      mapsUrl: pl.googleMapsURI ?? undefined, at: Date.now(),
+      mapsUrl: pl.googleMapsURI ?? undefined, rating: typeof pl.rating === 'number' ? pl.rating : undefined,
+      ratingCount: typeof pl.userRatingCount === 'number' ? pl.userRatingCount : undefined, at: Date.now(),
     }
     try { localStorage.setItem(PREFIX + query, JSON.stringify(out)) } catch { /* ignore */ }
     return out

@@ -151,6 +151,8 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
         {(o.time || o.arrive || o.duration) && <Line k="時間"><span className="num">{o.time}{o.arrive && ` → ${o.arrive}`}</span>{o.duration && <span className="text-mute">・{o.duration}</span>}</Line>}
         {o.hours && <Line k="營業">{o.hours}</Line>}
         {o.cost && <Line k="費用"><span className="num">{money(o.cost.amount, cur)}</span> <span className="text-mute">{o.cost.per === 'group' ? '全團' : '每人'}{o.cost.note && `・${o.cost.note}`}</span></Line>}
+        {ph?.rating != null && <Line k="Google"><GoogleRating rating={ph.rating} count={ph.ratingCount} href={mapHref} /></Line>}
+        {kind !== 'transport' && hasGoogleKey && loading && ph?.rating == null && <Line k="Google"><span className="text-mute">評分載入中…</span></Line>}
         {o.rating && (o.rating.score || o.rating.source) && <Line k="評分"><span className="inline-flex items-center gap-1"><Star className="size-3.5" aria-hidden /><span className="num">{o.rating.score}</span></span>{o.rating.source && <span className="text-mute">（{o.rating.source}）</span>}</Line>}
       </dl>
       {!!o.details?.length && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{o.details.map((d, i) => <li key={i}>{d}</li>)}</ul>}
@@ -162,6 +164,22 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
       </div>
       </div>
     </div>
+  )
+}
+
+function GoogleRating({ rating, count, href }: { rating: number; count?: number; href: string }) {
+  const full = Math.round(rating * 2) / 2
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline" aria-label={`Google 評分 ${rating.toFixed(1)} 顆星${count ? `，${count} 則評論` : ''}（開新分頁）`}>
+      <span className="num font-medium">{rating.toFixed(1)}</span>
+      <span className="flex" aria-hidden>{[1, 2, 3, 4, 5].map(i => (
+        <span key={i} className="relative inline-block size-3.5">
+          <Star className="absolute inset-0 size-3.5 text-off" />
+          {full >= i - 0.5 && <span className="absolute inset-0 overflow-hidden" style={{ width: full >= i ? '100%' : '50%' }}><Star className="size-3.5 fill-[var(--warn)] text-warn" /></span>}
+        </span>
+      ))}</span>
+      {count != null && <span className="num text-mute">（{count.toLocaleString('en-US')}）</span>}
+    </a>
   )
 }
 
@@ -217,7 +235,7 @@ function CustomDetail({ row, trip }: { row: Row; trip: Trip }) {
 }
 
 function Line({ k, children }: { k: string; children: React.ReactNode }) {
-  return <div className="flex gap-3"><dt className="w-10 shrink-0 text-mute">{k}</dt><dd className="min-w-0">{children}</dd></div>
+  return <div className="flex gap-3"><dt className="w-12 shrink-0 text-mute">{k}</dt><dd className="min-w-0">{children}</dd></div>
 }
 export function ExtLink({ href, children }: { href: string; children: React.ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-sm text-primary hover:underline">{children}<ExternalLink className="size-3" aria-hidden /><span className="sr-only">（開新分頁）</span></a>
