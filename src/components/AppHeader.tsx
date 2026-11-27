@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { House } from 'lucide-react'
+import { SyncButton } from './SyncButton'
 export function AppHeader({ title, sub, right, below, home = true }: { title: string; sub?: string; right?: React.ReactNode; below?: React.ReactNode; home?: boolean }) {
   return (
     <header className="glass sticky top-0 z-40 border-b border-line">
@@ -9,7 +10,10 @@ export function AppHeader({ title, sub, right, below, home = true }: { title: st
           <h1 className="truncate font-serif text-lg leading-tight sm:text-xl">{title}</h1>
           {sub && <p className="num truncate text-xs text-mute">{sub}</p>}
         </div>
-        {right && <div className="flex shrink-0 items-center gap-1.5">{right}</div>}
+        <div className="flex shrink-0 items-center gap-1">
+          {import.meta.env.VITE_ROUTER !== 'memory' && <SyncButton />}
+          {right}
+        </div>
       </div>
       {below}
     </header>
