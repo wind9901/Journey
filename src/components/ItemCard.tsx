@@ -26,6 +26,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   const [del, setDel] = useState(false)
   const [adding, setAdding] = useState(false)
   const timeRef = useRef<HTMLInputElement>(null)
+  const shifted = !!est?.estStart && !row.skipped
   const status = row.skipped ? { label: '略過', tone: 'off' as const } : opt?.status
   const optIdx = item && opt ? row.options.indexOf(opt) : 0
   const swap = (o?: Row) => o && update(t => { const a = entryOf(t, entry.id), b = entryOf(t, o.entry.id); a.time = o.time; b.time = row.time })
@@ -37,19 +38,21 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   return (
     <article id={`item-${entry.id}`} className={cn('fade-in grid grid-cols-[46px_minmax(0,1fr)] gap-x-2.5 border-b border-line py-4 sm:grid-cols-[64px_minmax(0,1fr)] sm:gap-x-4', row.skipped && 'opacity-60')}>
       <div className="pt-0.5">
+        {shifted && <span className="num block font-serif text-base font-semibold text-warn sm:text-lg" title="依前面行程順延的預估時間">{est!.estStart}</span>}
         {open
           ? <span className="relative inline-block">
-              <button type="button" aria-label={`時間 ${row.time}，按一下修改`} onClick={() => { const el = timeRef.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
-                className="num border-b border-dashed border-mute font-serif text-base leading-tight hover:text-primary sm:text-lg">{row.time}</button>
+              <button type="button" aria-label={`計畫時間 ${row.time}，按一下修改`} onClick={() => { const el = timeRef.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
+                className={cn('num border-b border-dashed border-mute font-serif leading-tight hover:text-primary', shifted ? 'text-xs text-mute' : 'text-base sm:text-lg')}>{shifted ? `原 ${row.time}` : row.time}</button>
               <input ref={timeRef} type="time" tabIndex={-1} aria-hidden value={row.time} onChange={e => e.target.value && update(t => { entryOf(t, entry.id).time = e.target.value })}
                 className="pointer-events-none absolute left-0 top-full h-0 w-0 opacity-0" />
             </span>
-          : <span className="num font-serif text-base sm:text-lg">{row.time}</span>}
-        {est?.estStart && !row.skipped && <span className="num mt-0.5 block text-xs font-medium text-warn" title="因前面交通延後的預估時間">→{est.estStart}</span>}
+          : shifted
+            ? <span className="num block text-xs text-mute line-through" aria-label={`原本 ${row.time}`}>{row.time}</span>
+            : <span className="num font-serif text-base sm:text-lg">{row.time}</span>}
         {row.kind === 'transport' && !row.skipped && (est?.estArrive || opt?.arrive) && (
           <span className="mt-1 flex flex-col items-start" aria-label={`預估 ${est?.estArrive ?? opt?.arrive} 抵達`}>
             <span className="move-arrow ml-[13px] sm:ml-[16px]" aria-hidden />
-            <span className={cn('num font-serif text-sm sm:text-base', est?.alert ? 'text-bad' : 'text-mute')}>{est?.estArrive ?? opt?.arrive}</span>
+            <span className={cn('num font-serif text-sm sm:text-base', est?.alert ? 'text-bad' : shifted ? 'text-warn' : 'text-mute')}>{est?.estArrive ?? opt?.arrive}</span>
           </span>
         )}
       </div>

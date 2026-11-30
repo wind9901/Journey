@@ -114,30 +114,46 @@ export function useDayEstimates(trip: Trip, day: number): { est: Record<string, 
 
 function modeFor(r: Row): Mode { return r.opt?.mode ?? r.mode }
 
+/** 停留時間的預設上限（分）：延誤時，用「計畫的間隔」和這個值較小者壓縮後面的空檔 */
+const STAY: Record<string, number> = { hotel: 20, meal: 60, sight: 60, transport: 0 }
+
+
+/** 依預估把當天時間往後順延：
+ *  交通抵達時間＝開始＋（Google 預估，否則用方案的出發→抵達時間）
+ *  其他項目停留時間＝min(到下一項的間隔, 住宿 20 分／用餐 60 分／景點 60 分)
+ *  每一項的預估開始＝max(原本時間, 前一項預估結束) */
 export function schedule(dayRows: Row[], etas: Record<string, { car?: Eta; transit?: Eta }>): Record<string, RowEst> {
   const out: Record<string, RowEst> = {}
-  let shift = 0
   const active = dayRows.filter(r => !r.skipped)
   dayRows.forEach(r => { out[r.entry.id] = { mode: modeFor(r), ...(etas[r.entry.id] ?? {}) } })
+  let prevEnd = -Infinity
   active.forEach((r, i) => {
     const o = out[r.entry.id]
     const planned = toMin(r.time)
-    const start = planned + shift
-    if (shift > 0) o.estStart = fromMin(start)
-    const e = r.kind === 'transport' ? (o.mode === 'car' ? o.car : o.transit) : undefined
-    if (!e) return
-    o.updatedAt = e.fetchedAt
-    const arrive = start + e.durMin
-    o.estArrive = fromMin(arrive)
-    const alerts: string[] = []
-    if (o.mode === 'car' && e.staticMin && e.durMin - e.staticMin >= Math.max(10, e.staticMin * 0.2)) alerts.push(`路況壅塞，比平常多 ${e.durMin - e.staticMin} 分`)
-    const plannedArrive = r.opt?.arrive ? toMin(r.opt.arrive) : undefined
+    const start = Math.max(planned, prevEnd)
+    if (start - planned >= 1) o.estStart = fromMin(start)
     const next = active[i + 1]
-    const target = plannedArrive ?? (next ? toMin(next.time) : undefined)
-    if (target != null && arrive - target >= 15) alerts.push(`預估 ${fromMin(arrive)} 抵達，比計畫晚 ${arrive - target} 分`)
+    if (r.kind !== 'transport') {
+      const gap = next ? Math.max(0, toMin(next.time) - planned) : STAY[r.kind]
+      prevEnd = start + Math.min(gap, STAY[r.kind])
+      return
+    }
+    const e = o.mode === 'car' ? o.car : o.transit
+    let dur: number | undefined
+    if (e) { dur = e.durMin; o.updatedAt = e.fetchedAt }
+    else if (r.opt?.arrive) {
+      const from = r.opt.time ? toMin(r.opt.time) : planned
+      dur = toMin(r.opt.arrive) - from; if (dur < 0) dur += 1440
+    }
+    if (dur == null) { prevEnd = start; return }
+    const arrive = start + dur
+    if (e || start !== planned) o.estArrive = fromMin(arrive)
+    const alerts: string[] = []
+    if (e && o.mode === 'car' && e.staticMin && e.durMin - e.staticMin >= Math.max(10, e.staticMin * 0.2)) alerts.push(`路況壅塞，比平常多 ${e.durMin - e.staticMin} 分`)
+    const plannedArrive = r.opt?.arrive ? toMin(r.opt.arrive) : undefined
+    if (e && plannedArrive != null && arrive - plannedArrive >= 15) alerts.push(`預估 ${fromMin(arrive)} 抵達，比計畫晚 ${arrive - plannedArrive} 分`)
     if (alerts.length) o.alert = alerts.join('・')
-    // 後續項目：只在預估抵達晚於下一項開始時順延
-    shift = next ? Math.max(0, arrive - toMin(next.time)) : 0
+    prevEnd = arrive
   })
   return out
 }

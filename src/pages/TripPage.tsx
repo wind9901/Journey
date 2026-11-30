@@ -215,6 +215,12 @@ function TripView({ trip }: { trip: Trip }) {
             </span>
           </div>
           {etaErr && <p role="status" className="mt-1 text-xs text-warn">{etaErr}</p>}
+          {dayRows.some(r => est[r.entry.id]?.estStart && !r.skipped) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md tone-warn px-3 py-2 text-xs sm:text-sm">
+              <span className="flex-1">前面行程的抵達時間比較晚，黃色時間是順延後的預估。</span>
+              <Button size="sm" variant="outline" onClick={() => { update(t => { dayRows.forEach(r => { const x = est[r.entry.id]?.estStart; if (x && !r.skipped) { const e = t.plan.find(p => p.id === r.entry.id); if (e) e.time = x } }) }); toast('已套用順延後的時間') }}>套用到行程</Button>
+            </div>
+          )}
           {w && <p className="mt-0.5 text-[11px] text-mute">天氣預報每天更新（Open-Meteo）</p>}
           {!!info.tips.length && <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="提醒">{info.tips.map((t, i) => <li key={i}><StatusPill tone="info" label={t} wrap /></li>)}</ul>}
 
