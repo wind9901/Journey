@@ -67,6 +67,7 @@ export interface PlanEntry {
   actual?: number // 自訂／實際費用，有填就取代估算
   actualPer?: 'person' | 'group' // actual 的計算方式，預設全團總額
   stay?: number // 自訂停留時間（分鐘）
+  fixed?: { dep: string; arr: string; label: string; fromStop?: string; toStop?: string } // 選定的大眾運輸班次
 }
 
 export type Slot = '早' | '中午' | '下午' | '晚' | '不限'

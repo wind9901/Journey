@@ -78,6 +78,9 @@ export interface RowEst {
   estStart?: string // 被前面交通延後時的預估開始時間
   estArrive?: string // 交通：預估抵達
   estEnd?: string // 停留結束
+  miss?: number // 大眾運輸：預估趕不上的分鐘數
+  needBy?: string // 必須到達車站的時間
+  ready?: string // 預估最早能到車站的時間
   alert?: string // 紅色提醒
   updatedAt?: number
 }
@@ -189,13 +192,25 @@ export function schedule(dayRows: Row[], etas: Record<string, { car?: Eta; trans
     const o = out[r.entry.id]
     const planned = toMin(r.time)
     const leg = legs[r.entry.id]
-    const start = Math.max(planned, prevEnd + (leg?.min ?? 0))
+    const ready = prevEnd + (leg?.min ?? 0)
+    const fixed = r.kind === 'transport' && o.mode === 'transit'
+    // 大眾運輸以時刻為準：不往後延；趕不上就提醒
+    const start = fixed ? planned : Math.max(planned, ready)
     if (start - planned >= 1) o.estStart = fromMin(start)
+    if (fixed && isFinite(ready)) o.ready = fromMin(ready)
+    if (fixed && ready - planned >= 1) { o.miss = Math.round(ready - planned); o.needBy = fromMin(planned) }
     const next = active[i + 1]
     if (r.kind !== 'transport') {
       const stay = stayOf(r, next ? toMin(next.time) : undefined)
       o.estEnd = fromMin(start + stay)
       prevEnd = start + stay
+      return
+    }
+    if (r.entry.fixed) {
+      let arrive = toMin(r.entry.fixed.arr); if (arrive < start) arrive += 1440
+      o.estArrive = r.entry.fixed.arr
+      if (o.miss) o.alert = `趕不上 ${r.time} 的班次（預估 ${fromMin(ready)} 才到${r.entry.fixed.fromStop ?? '車站'}）`
+      prevEnd = arrive
       return
     }
     const e = o.mode === 'car' ? o.car : o.transit
@@ -212,8 +227,85 @@ export function schedule(dayRows: Row[], etas: Record<string, { car?: Eta; trans
     if (e && o.mode === 'car' && e.staticMin && e.durMin - e.staticMin >= Math.max(10, e.staticMin * 0.2)) alerts.push(`路況壅塞，比平常多 ${e.durMin - e.staticMin} 分`)
     const plannedArrive = r.opt?.arrive ? toMin(r.opt.arrive) : undefined
     if (e && plannedArrive != null && arrive - plannedArrive >= 15) alerts.push(`預估 ${fromMin(arrive)} 抵達，比計畫晚 ${arrive - plannedArrive} 分`)
+    if (o.miss) alerts.unshift(`趕不上 ${r.time} 的班次（預估 ${fromMin(ready)} 才到車站）`)
     if (alerts.length) o.alert = alerts.join('・')
     prevEnd = arrive
   })
   return out
+}
+
+/* ---------- 大眾運輸班次 ---------- */
+export interface Departure { dep: string; arr: string; depAt: number; durMin: number; lines: string[]; transfers: number; fromStop?: string; toStop?: string }
+const DPREFIX = 'trip-notes-dep:'
+const toDate = (x: any): Date | null => {
+  if (!x) return null
+  if (x instanceof Date) return x
+  if (typeof x === 'string' || typeof x === 'number') { const d = new Date(x); return isNaN(d.getTime()) ? null : d }
+  if (typeof x.seconds === 'number' || typeof x.seconds === 'string') return new Date(Number(x.seconds) * 1000)
+  if (typeof x.toDate === 'function') return x.toDate()
+  return null
+}
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+const txt = (x: any) => (typeof x === 'string' ? x : x?.text ?? '')
+function parseTransit(r: any): Departure | null {
+  const steps = (r?.legs ?? []).flatMap((l: any) => l?.steps ?? [])
+  const tds = steps.map((s: any) => s?.transitDetails).filter(Boolean)
+  if (!tds.length) return null
+  const first = tds[0], last = tds[tds.length - 1]
+  const dep = toDate(first.stopDetails?.departureTime ?? first.departureTime)
+  const arr = toDate(last.stopDetails?.arrivalTime ?? last.arrivalTime)
+  if (!dep || !arr) return null
+  const lines = tds.map((td: any) => {
+    const l = td.transitLine ?? {}
+    const name = l.nameShort || l.name || ''
+    const veh = txt(l.vehicle?.name)
+    const trip = td.tripShortText ? ` ${td.tripShortText}` : ''
+    return [veh && !name.includes(veh) ? veh : '', name + trip].filter(Boolean).join(' ').trim() || '大眾運輸'
+  })
+  return {
+    dep: hhmm(dep), arr: hhmm(arr), depAt: dep.getTime(), durMin: Math.round((arr.getTime() - dep.getTime()) / 60000),
+    lines, transfers: tds.length - 1,
+    fromStop: first.stopDetails?.departureStop?.name ?? first.departureStop?.name,
+    toStop: last.stopDetails?.arrivalStop?.name ?? last.arrivalStop?.name,
+  }
+}
+
+/** 查計畫時間前後的班次（前 90 分到後 120 分），回傳依出發時間排序、去重的清單 */
+export async function fetchDepartures(a: Place, b: Place, around: Date): Promise<Departure[] | null> {
+  if (!hasGoogleKey) return null
+  const k = `${DPREFIX}${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}@${Math.round(around.getTime() / 600000)}`
+  try { const c = JSON.parse(localStorage.getItem(k) ?? 'null'); if (c && Date.now() - c.at < 12 * 3600000) return c.list } catch { /* ignore */ }
+  const maps = await loadMaps()
+  const { Route } = await maps.importLibrary('routes')
+  const now = Date.now()
+  const times = [-90, -45, 0, 45, 120].map(m => new Date(around.getTime() + m * 60000)).filter(d => d.getTime() > now)
+  if (!times.length) return []
+  const res = await Promise.allSettled(times.map(t => Route.computeRoutes({
+    origin: { lat: a.lat, lng: a.lon }, destination: { lat: b.lat, lng: b.lon }, travelMode: 'TRANSIT',
+    departureTime: t, computeAlternativeRoutes: true, fields: ['durationMillis', 'legs'],
+  })))
+  const errs = res.filter(x => x.status === 'rejected') as PromiseRejectedResult[]
+  if (errs.length === res.length) throw errs[0].reason
+  const map = new Map<string, Departure>()
+  res.forEach(x => { if (x.status === 'fulfilled') (x.value?.routes ?? []).forEach((r: any) => { const d = parseTransit(r); if (d) map.set(`${d.dep}|${d.arr}`, d) }) })
+  const list = [...map.values()].sort((p, q) => p.depAt - q.depAt)
+  try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), list })) } catch { /* ignore */ }
+  return list
+}
+
+export function useDepartures(trip: Trip, r: Row, enabled: boolean) {
+  const [state, setState] = useState<{ list: Departure[] | null; loading: boolean; error: string }>({ list: null, loading: false, error: '' })
+  const a = r.item?.from ? trip.content.places[r.item.from] : undefined
+  const b = r.item?.to ? trip.content.places[r.item.to] : undefined
+  useEffect(() => {
+    if (!enabled || !a || !b || !hasGoogleKey) return
+    const when = at(trip.meta.startDate, r.day, r.entry.fixed?.dep ?? r.time)
+    if (!when) return
+    let alive = true
+    setState(s => ({ ...s, loading: true, error: '' }))
+    fetchDepartures(a, b, when).then(list => { if (alive) setState({ list, loading: false, error: list && !list.length ? '這個時段 Google 沒有提供班次（可能已過出發時間）' : '' }) })
+      .catch(e => { if (alive) setState({ list: null, loading: false, error: /PERMISSION|not been used|disabled/i.test(String(e?.message)) ? '金鑰沒有 Routes API 的權限' : '查詢班次失敗' }) })
+    return () => { alive = false }
+  }, [enabled, a?.lat, a?.lon, b?.lat, b?.lon, r.day, r.time, trip.meta.startDate]) // eslint-disable-line
+  return { ...state, available: !!a && !!b && hasGoogleKey }
 }

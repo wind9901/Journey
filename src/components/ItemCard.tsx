@@ -4,7 +4,7 @@ import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
 import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
-import { durText, fromMin, STAY, toMin, type RowEst } from '@/lib/routes'
+import { durText, fromMin, STAY, toMin, useDepartures, type Departure, type RowEst } from '@/lib/routes'
 import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
@@ -19,11 +19,12 @@ interface Props {
   est?: RowEst
   after?: Row[] // 同一天後面的項目（調整時間時一起移動）
   cascade?: boolean
+  onPullEarlier?: (minutes: number) => void
 }
 
 const entryOf = (t: Trip, id: string) => t.plan.find(e => e.id === id)!
 
-export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est, after = [], cascade = true }: Props) {
+export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est, after = [], cascade = true, onPullEarlier }: Props) {
   const { entry, item, opt } = row
   const cur = trip.content.currency
   const [del, setDel] = useState(false)
@@ -33,7 +34,8 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
     const delta = toMin(v) - toMin(row.time)
     if (!delta) return
     update(t => {
-      entryOf(t, entry.id).time = v
+      const me = entryOf(t, entry.id); me.time = v
+      if (me.fixed && me.fixed.dep !== v) delete me.fixed
       if (cascade) after.forEach(r => { const e = t.plan.find(x => x.id === r.entry.id); if (e) e.time = fromMin(Math.min(23 * 60 + 59, Math.max(0, toMin(r.time) + delta))) })
     })
     if (cascade && after.length) toast(`後面 ${after.length} 個項目一起${delta > 0 ? '延後' : '提前'} ${Math.abs(delta)} 分`)
@@ -82,7 +84,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
             <span className="mt-0.5 block font-serif text-[17px] leading-snug sm:text-[19px]">{row.title}</span>
             <span className="mt-0.5 block text-sm text-mute">{row.name !== row.title ? row.name : opt?.sub ?? ''}{opt?.short && opt.short !== row.name ? `・${opt.short}` : ''}</span>
             {status && <StatusPill className="mt-2" tone={status.tone} label={status.label} />}
-            {row.kind === 'transport' && !row.skipped && (est?.car || est?.transit) && (
+            {row.kind === 'transport' && !row.skipped && !entry.fixed && (est?.car || est?.transit) && (
               <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-mute">
                 <span>Google 預估</span>
                 {est.car && <span className={cn('num inline-flex items-center gap-1', est.mode === 'car' && 'font-medium text-ink')}><Car className="size-3.5" aria-hidden />開車 {durText(est.car.durMin)}{est.car.distKm ? `・${est.car.distKm} km` : ''}</span>}
@@ -91,6 +93,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
               </span>
             )}
             {est?.alert && !row.skipped && <span role="alert" className="mt-2 flex"><StatusPill tone="bad" label={est.alert} wrap /></span>}
+            {entry.fixed && !row.skipped && <span className="mt-1.5 block text-xs text-mute">已選班次：{entry.fixed.dep} {entry.fixed.fromStop ?? ''} → {entry.fixed.arr} {entry.fixed.toStop ?? ''}・{entry.fixed.label}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 pt-1">
             <span className="num text-right text-sm leading-tight">{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
@@ -101,9 +104,20 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
         <a href={mapHref} target="_blank" rel="noopener noreferrer" aria-label={`在 Google 地圖開啟：${row.name}（開新分頁）`} title="Google 地圖"
           className="-mr-2 -mt-1 grid h-11 w-11 shrink-0 place-items-center rounded-md text-primary hover:bg-soft"><MapPin className="size-5" aria-hidden /></a>
         </div>
+        {!!est?.miss && !row.skipped && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {onPullEarlier && <Button size="sm" variant="danger" onClick={() => onPullEarlier(est.miss!)}>前面行程提前 {est.miss} 分</Button>}
+            <Button size="sm" variant="outline" onClick={() => { if (!open) onToggle() }}>改選其他班次</Button>
+          </div>
+        )}
 
         {open && (
           <div id={bodyId} className="mt-4 space-y-4">
+            {row.kind === 'transport' && row.mode === 'transit' && item && <DeparturePicker row={row} trip={trip} est={est} onPick={d => update(t => {
+              const me = entryOf(t, entry.id)
+              me.time = d.dep
+              me.fixed = { dep: d.dep, arr: d.arr, label: d.lines.join(' → '), fromStop: d.fromStop, toStop: d.toStop }
+            })} />}
             {item && (
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="選擇方案">
                 {row.options.map((o, i) => {
@@ -321,5 +335,41 @@ function CustomOptionForm({ onSave, onCancel }: { onSave: (o: Option) => void; o
       <div className="grid gap-1"><Label htmlFor="co-sum">說明</Label><Textarea id="co-sum" value={f.summary} onChange={set('summary')} className="min-h-[60px]" /></div>
       <div className="flex justify-end gap-2"><Button variant="outline" size="sm" onClick={onCancel}>取消</Button><Button type="submit" size="sm">加入並選用</Button></div>
     </form>
+  )
+}
+
+function DeparturePicker({ row, trip, est, onPick }: { row: Row; trip: Trip; est?: RowEst; onPick: (d: Departure) => void }) {
+  const { list, loading, error, available } = useDepartures(trip, row, true)
+  if (!available) return null
+  const ready = est?.ready ? toMin(est.ready) : undefined
+  const cur = row.entry.fixed?.dep ?? row.time
+  const shown = (list ?? [])
+  // 計畫時間附近：前 2 班、後 3 班
+  const idx = Math.max(0, shown.findIndex(d => toMin(d.dep) >= toMin(cur)))
+  const view = shown.slice(Math.max(0, idx - 2), idx + 4)
+  return (
+    <div className="rounded-lg border border-line bg-card p-3">
+      <p className="mb-2 flex items-center justify-between text-sm font-medium">班次<span className="text-xs font-normal text-mute">Google 時刻表・點選切換</span></p>
+      {loading && <p className="text-sm text-mute" role="status">查詢班次中…</p>}
+      {error && <p className="text-sm text-warn" role="status">{error}</p>}
+      <ul className="grid gap-1" role="radiogroup" aria-label="選擇班次">
+        {view.map(d => {
+          const sel = d.dep === cur
+          const miss = ready != null && toMin(d.dep) < ready
+          return (
+            <li key={d.dep + d.lines.join()}>
+              <button type="button" role="radio" aria-checked={sel} onClick={() => onPick(d)}
+                className={cn('grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md border px-3 py-2 text-left text-sm',
+                  sel ? 'border-primary bg-primary text-primary-fg' : 'border-line bg-solid hover:bg-soft', miss && !sel && 'opacity-55')}>
+                <span className="num font-serif text-base">{d.dep}<span className="mx-1 opacity-60">→</span>{d.arr}</span>
+                <span className="min-w-0 truncate text-xs opacity-80">{d.lines.join(' → ')}{d.transfers ? `・轉乘 ${d.transfers} 次` : ''}</span>
+                <span className="num whitespace-nowrap text-xs opacity-80">{miss ? '趕不上' : durText(d.durMin)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!loading && !error && list && !list.length && <p className="text-sm text-mute">沒有查到班次</p>}
+    </div>
   )
 }

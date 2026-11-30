@@ -9,7 +9,7 @@ import { exportJson, exportKml, fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
 import { toast } from '@/lib/toast'
 import { useWeather, weatherLabel } from '@/lib/weather'
-import { useDayEstimates } from '@/lib/routes'
+import { fromMin, toMin, useDayEstimates } from '@/lib/routes'
 import type { ParsedImport } from '@/lib/parse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -63,6 +63,23 @@ function TripView({ trip }: { trip: Trip }) {
   const d = Math.min(day, n - 1)
   const wx = useWeather(trip)
   const [cascade, setCascade] = useState(() => { try { return localStorage.getItem('trip-notes-cascade') !== '0' } catch { return true } })
+  /** 趕不上大眾運輸：把這班車之前（到上一班大眾運輸為止）的行程全部提前 */
+  const pullEarlier = (idx: number, m: number) => {
+    const before: string[] = []
+    for (let j = idx - 1; j >= 0; j--) {
+      const r = dayRows[j]
+      if (r.kind === 'transport' && r.mode === 'transit' && !r.skipped) break
+      before.push(r.entry.id)
+    }
+    update(t => { before.forEach(id => {
+      const e = t.plan.find(x => x.id === id); const r = dayRows.find(x => x.entry.id === id); if (!e || !r) return
+      // 固定目前的停留時間，避免提前後空檔變大、停留時間跟著變長
+      const x = est[id]
+      if (r.kind !== 'transport' && e.stay == null && x?.estEnd) e.stay = (toMin(x.estEnd) - toMin(x.estStart ?? r.time) + 1440) % 1440
+      e.time = fromMin(Math.max(0, toMin(x?.estStart ?? r.time) - m))
+    }) })
+    toast(`前面 ${before.length} 個項目提前 ${m} 分`)
+  }
   const toggleCascade = (v: boolean) => { setCascade(v); try { localStorage.setItem('trip-notes-cascade', v ? '1' : '0') } catch { /* ignore */ } }
   const { est, legs, error: etaErr } = useDayEstimates(trip, Math.min(day, n - 1))
 
@@ -241,6 +258,7 @@ function TripView({ trip }: { trip: Trip }) {
                   {legs[r.entry.id] && <LegConnector leg={legs[r.entry.id]} late={!!est[r.entry.id]?.estStart} />}
                   <ItemCard row={r} trip={trip} est={est[r.entry.id]} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
                     after={dayRows.slice(i + 1)} cascade={cascade}
+                    onPullEarlier={m => pullEarlier(i, m)}
                     open={!!open[r.entry.id]} onToggle={() => setOpen(o => ({ ...o, [r.entry.id]: !o[r.entry.id] }))} update={update} />
                 </Fragment>
               ))}
