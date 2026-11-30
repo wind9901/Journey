@@ -51,3 +51,4 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .move-arrow::after{content:"";position:absolute;left:50%;bottom:-1px;width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateX(-50%) rotate(45deg)}
 @media (prefers-reduced-motion:no-preference){.move-arrow{background:repeating-linear-gradient(var(--mute) 0 4px,transparent 4px 7px) 0 0/2px 14px repeat-y;animation:flow 1.2s linear infinite}@keyframes flow{to{background-position:0 14px}}}
 .hand-font{font-family:"Klee One","Noto Sans TC",cursive;font-weight:600;letter-spacing:.02em}
+@media print{@page{size:A4;margin:12mm}[style*=zoom]{zoom:1!important}html,body{background:#fff!important}.pdf-sheet [data-pdf-block]{break-inside:avoid}.pdf-sheet [data-pdf-block=head]{break-after:avoid}}

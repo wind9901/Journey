@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { TripsPage } from '@/pages/TripsPage'
 import { TripFormPage } from '@/pages/TripFormPage'
 import { TripPage } from '@/pages/TripPage'
+import { PrintPage } from '@/pages/PrintPage'
 import { useStore } from '@/lib/store'
 import { useToast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -25,10 +26,10 @@ function Layout() {
       )}
       {writeError && <div role="alert" className="tone-bad px-4 py-3 text-sm sm:px-6">儲存失敗（瀏覽器空間可能已滿），最近的修改可能不會保留。請匯出 JSON 備份。</div>}
       <main id="main" tabIndex={-1} className="min-h-[70vh] outline-none"><Outlet /></main>
-      <footer className="border-t border-line px-4 py-6 text-center text-xs text-mute">
+      <footer className="print:hidden border-t border-line px-4 py-6 text-center text-xs text-mute">
         {memoryOnly ? '目前在記憶體中運作，關閉頁面後修改不會保留。' : '資料只存在此瀏覽器，請用匯出 JSON 備份。'}
       </footer>
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[70] flex justify-center px-4">
+      <div aria-live="polite" className="print:hidden pointer-events-none fixed inset-x-0 bottom-5 z-[70] flex justify-center px-4">
         {t.msg && <div role={t.tone === 'bad' ? 'alert' : 'status'} className={cn('pointer-events-auto rounded-full px-4 py-2 text-sm shadow-lg', t.tone === 'bad' ? 'bg-bad text-white' : 'bg-ink text-bg')}>{t.msg}</div>}
       </div>
     </>
@@ -41,6 +42,7 @@ const routes = [
     { path: 'new', element: <TripFormPage key="new" /> },
     { path: 'edit/:id', element: <TripFormPage key="edit" /> },
     { path: 'trip/:id', element: <TripPage /> },
+    { path: 'print/:id', element: <PrintPage /> },
     { path: '*', element: <TripsPage /> },
   ] },
 ]

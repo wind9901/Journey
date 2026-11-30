@@ -25,13 +25,13 @@ export async function copyText(text: string): Promise<boolean> {
   } catch { return false }
 }
 
-export async function saveFile(filename: string, data: string, mime: string): Promise<'saved' | 'declined' | 'fallback'> {
+export async function saveFile(filename: string, data: string | Blob, mime: string): Promise<'saved' | 'declined' | 'fallback'> {
   const d = await getDownloads()
   if (d) {
-    try { await d.save({ filename, data: new Blob([data], { type: mime }) }); return 'saved' } catch { return 'declined' }
+    try { await d.save({ filename, data: data instanceof Blob ? data : new Blob([data], { type: mime }) }); return 'saved' } catch { return 'declined' }
   }
   try {
-    const url = URL.createObjectURL(new Blob([data], { type: mime }))
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: mime }))
     const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 2000)
     return 'saved'
