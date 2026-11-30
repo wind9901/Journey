@@ -66,6 +66,7 @@ export interface PlanEntry {
   extra?: Option[] // 使用者自訂的方案（id 以 u- 開頭）
   actual?: number // 自訂／實際費用，有填就取代估算
   actualPer?: 'person' | 'group' // actual 的計算方式，預設全團總額
+  stay?: number // 自訂停留時間（分鐘）
 }
 
 export type Slot = '早' | '中午' | '下午' | '晚' | '不限'

@@ -4,7 +4,8 @@ import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
 import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
-import { durText, type RowEst } from '@/lib/routes'
+import { durText, fromMin, STAY, toMin, type RowEst } from '@/lib/routes'
+import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
 import { StatusPill } from '@/components/ui/status'
@@ -16,21 +17,33 @@ interface Props {
   row: Row; trip: Trip; prev?: Row; next?: Row; nDays: number; open: boolean
   onToggle: () => void; update: (fn: (t: Trip) => void) => void
   est?: RowEst
+  after?: Row[] // 同一天後面的項目（調整時間時一起移動）
+  cascade?: boolean
 }
 
 const entryOf = (t: Trip, id: string) => t.plan.find(e => e.id === id)!
 
-export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est }: Props) {
+export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est, after = [], cascade = true }: Props) {
   const { entry, item, opt } = row
   const cur = trip.content.currency
   const [del, setDel] = useState(false)
   const [adding, setAdding] = useState(false)
   const timeRef = useRef<HTMLInputElement>(null)
+  const setTime = (v: string) => {
+    const delta = toMin(v) - toMin(row.time)
+    if (!delta) return
+    update(t => {
+      entryOf(t, entry.id).time = v
+      if (cascade) after.forEach(r => { const e = t.plan.find(x => x.id === r.entry.id); if (e) e.time = fromMin(Math.min(23 * 60 + 59, Math.max(0, toMin(r.time) + delta))) })
+    })
+    if (cascade && after.length) toast(`後面 ${after.length} 個項目一起${delta > 0 ? '延後' : '提前'} ${Math.abs(delta)} 分`)
+  }
   const shifted = !!est?.estStart && !row.skipped
   const status = row.skipped ? { label: '略過', tone: 'off' as const } : opt?.status
   const optIdx = item && opt ? row.options.indexOf(opt) : 0
   const swap = (o?: Row) => o && update(t => { const a = entryOf(t, entry.id), b = entryOf(t, o.entry.id); a.time = o.time; b.time = row.time })
   const bodyId = `body-${entry.id}`
+  const stayNow = entry.stay ?? (est?.estEnd ? ((toMin(est.estEnd) - toMin(est.estStart ?? row.time)) + 1440) % 1440 : STAY[row.kind])
   const from = placeOf(trip.content, item?.from), to = placeOf(trip.content, item?.to)
   const mapHref = row.kind === 'transport' && from && to ? gDir([from, to], row.mode)
     : row.place ? gSearch(row.place) : gSearchName(opt?.sub || row.name)
@@ -43,12 +56,13 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
           ? <span className="relative inline-block">
               <button type="button" aria-label={`計畫時間 ${row.time}，按一下修改`} onClick={() => { const el = timeRef.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
                 className={cn('num border-b border-dashed border-mute font-serif leading-tight hover:text-primary', shifted ? 'text-xs text-mute' : 'text-base sm:text-lg')}>{shifted ? `原 ${row.time}` : row.time}</button>
-              <input ref={timeRef} type="time" tabIndex={-1} aria-hidden value={row.time} onChange={e => e.target.value && update(t => { entryOf(t, entry.id).time = e.target.value })}
+              <input ref={timeRef} type="time" tabIndex={-1} aria-hidden value={row.time} onChange={e => e.target.value && setTime(e.target.value)}
                 className="pointer-events-none absolute left-0 top-full h-0 w-0 opacity-0" />
             </span>
           : shifted
             ? <span className="num block text-xs text-mute line-through" aria-label={`原本 ${row.time}`}>{row.time}</span>
             : <span className="num font-serif text-base sm:text-lg">{row.time}</span>}
+        {row.kind !== 'transport' && !row.skipped && est?.estEnd && <span className="num mt-0.5 block text-[11px] text-mute">～{est.estEnd}</span>}
         {row.kind === 'transport' && !row.skipped && (est?.estArrive || opt?.arrive) && (
           <span className="mt-1 flex flex-col items-start" aria-label={`預估 ${est?.estArrive ?? opt?.arrive} 抵達`}>
             <span className="move-arrow ml-[13px] sm:ml-[16px]" aria-hidden />
@@ -113,6 +127,21 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
               onDelete={opt.id.startsWith('u-') ? () => update(t => { const e = entryOf(t, entry.id); e.extra = (e.extra ?? []).filter(x => x.id !== opt.id); for (const k of Object.keys(e.sel) as (keyof typeof e.sel)[]) if (e.sel[k] === opt.id) delete e.sel[k] }) : undefined} />
               : entry.custom && <CustomDetail row={row} trip={trip} />}
 
+            {row.kind !== 'transport' && (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="grid gap-1">
+                  <Label htmlFor={`s-${entry.id}`}>停留時間</Label>
+                  <div className="flex items-center gap-1.5">
+                    <Button variant="outline" size="sm" className="w-9 px-0" aria-label="停留時間減 15 分" onClick={() => update(t => { const x = entryOf(t, entry.id); x.stay = Math.max(0, (x.stay ?? stayNow) - 15) })}>−</Button>
+                    <Input id={`s-${entry.id}`} type="number" min={0} step={5} inputMode="numeric" className="h-9 w-20 text-center" key={`s${entry.stay ?? ''}`}
+                      defaultValue={entry.stay ?? stayNow} onBlur={e => { const n = Math.max(0, Math.round(+e.target.value || 0)); if (n !== (entry.stay ?? stayNow)) update(t => { entryOf(t, entry.id).stay = n }) }} />
+                    <span className="text-sm text-mute">分</span>
+                    <Button variant="outline" size="sm" className="w-9 px-0" aria-label="停留時間加 15 分" onClick={() => update(t => { const x = entryOf(t, entry.id); x.stay = (x.stay ?? stayNow) + 15 })}>＋</Button>
+                    {entry.stay != null && <Button variant="ghost" size="sm" className="text-mute" onClick={() => update(t => { delete entryOf(t, entry.id).stay })}>預設</Button>}
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap items-end gap-2">
               <div className="grid gap-1">
                 <Label htmlFor={`a-${entry.id}`}>{row.kind === 'hotel' ? '實際費用' : '自訂費用'}</Label>

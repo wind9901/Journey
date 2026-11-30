@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Cloud, Route, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
@@ -21,6 +21,7 @@ import { CostPanel } from '@/components/CostPanel'
 import { Checklist } from '@/components/Checklist'
 import { ItemCard } from '@/components/ItemCard'
 import { AddItemDialog } from '@/components/AddItemDialog'
+import { LegConnector } from '@/components/LegConnector'
 import { AiDialog } from '@/components/AiDialog'
 import { Confirm } from '@/components/Confirm'
 import { cn } from '@/lib/utils'
@@ -61,7 +62,9 @@ function TripView({ trip }: { trip: Trip }) {
   const tabsRef = useRef<HTMLDivElement>(null)
   const d = Math.min(day, n - 1)
   const wx = useWeather(trip)
-  const { est, error: etaErr } = useDayEstimates(trip, Math.min(day, n - 1))
+  const [cascade, setCascade] = useState(() => { try { return localStorage.getItem('trip-notes-cascade') !== '0' } catch { return true } })
+  const toggleCascade = (v: boolean) => { setCascade(v); try { localStorage.setItem('trip-notes-cascade', v ? '1' : '0') } catch { /* ignore */ } }
+  const { est, legs, error: etaErr } = useDayEstimates(trip, Math.min(day, n - 1))
 
   useEffect(() => { if ((loc.state as { openAi?: boolean } | null)?.openAi) nav(loc.pathname, { replace: true, state: null }) }, []) // eslint-disable-line
   useEffect(() => {
@@ -218,7 +221,7 @@ function TripView({ trip }: { trip: Trip }) {
           {etaErr && <p role="status" className="mt-1 text-xs text-warn">{etaErr}</p>}
           {dayRows.some(r => est[r.entry.id]?.estStart && !r.skipped) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md tone-warn px-3 py-2 text-xs sm:text-sm">
-              <span className="flex-1">前面行程的抵達時間比較晚，黃色時間是順延後的預估。</span>
+              <span className="flex-1">加上移動與停留時間後，有些項目會比原本晚，黃色時間是順延後的預估。</span>
               <Button size="sm" variant="outline" onClick={() => { update(t => { dayRows.forEach(r => { const x = est[r.entry.id]?.estStart; if (x && !r.skipped) { const e = t.plan.find(p => p.id === r.entry.id); if (e) e.time = x } }) }); toast('已套用順延後的時間') }}>套用到行程</Button>
             </div>
           )}
@@ -234,13 +237,23 @@ function TripView({ trip }: { trip: Trip }) {
           ) : (
             <div className="mt-3 border-t border-ink">
               {dayRows.map((r, i) => (
-                <ItemCard key={r.entry.id} row={r} trip={trip} est={est[r.entry.id]} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
-                  open={!!open[r.entry.id]} onToggle={() => setOpen(o => ({ ...o, [r.entry.id]: !o[r.entry.id] }))} update={update} />
+                <Fragment key={r.entry.id}>
+                  {legs[r.entry.id] && <LegConnector leg={legs[r.entry.id]} late={!!est[r.entry.id]?.estStart} />}
+                  <ItemCard row={r} trip={trip} est={est[r.entry.id]} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
+                    after={dayRows.slice(i + 1)} cascade={cascade}
+                    open={!!open[r.entry.id]} onToggle={() => setOpen(o => ({ ...o, [r.entry.id]: !o[r.entry.id] }))} update={update} />
+                </Fragment>
               ))}
               {!dayRows.length && <p className="py-8 text-sm text-mute">這天沒有項目</p>}
             </div>
           )}
-          <Button variant="outline" className="mt-4" onClick={() => setAddOpen(true)}><Plus />新增項目</Button>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <Button variant="outline" onClick={() => setAddOpen(true)}><Plus />新增項目</Button>
+            <label className="inline-flex items-center gap-2 text-sm text-mute">
+              <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={cascade} onChange={e => toggleCascade(e.target.checked)} />
+              改時間時，後面的行程一起移動
+            </label>
+          </div>
           <nav aria-label="切換日期" className="mt-8 flex items-center justify-between gap-2 border-t border-line pt-4 text-sm">
             {d > 0 ? <Button variant="ghost" onClick={() => goDay(d - 1, 'r')}><ChevronLeft />{fmtShort(dayDate(trip.meta.startDate, d - 1)) || `Day ${d}`}</Button> : <span />}
             <span className="text-xs text-mute lg:hidden">左右滑動切換日期</span>

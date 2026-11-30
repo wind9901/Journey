@@ -13,7 +13,8 @@ const PREFIX = 'trip-notes-eta:'
 const mem = new Map<string, Promise<Eta | null>>()
 export let routesError = ''
 
-const keyOf = (a: Place, b: Place, mode: Mode, dep: Date) =>
+export type Travel = Mode | 'walk'
+const keyOf = (a: Place, b: Place, mode: Travel, dep: Date) =>
   `${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}:${mode}:${Math.round(dep.getTime() / 600000)}`
 
 function ttl(dep: Date) {
@@ -24,7 +25,7 @@ function cached(k: string, dep: Date): Eta | null {
   try { const c = JSON.parse(localStorage.getItem(PREFIX + k) ?? 'null') as Eta | null; return c && Date.now() - c.fetchedAt < ttl(dep) ? c : null } catch { return null }
 }
 
-export function fetchEta(a: Place, b: Place, mode: Mode, dep: Date): Promise<Eta | null> {
+export function fetchEta(a: Place, b: Place, mode: Travel, dep: Date): Promise<Eta | null> {
   if (!hasGoogleKey) return Promise.resolve(null)
   const k = keyOf(a, b, mode, dep)
   const c = cached(k, dep); if (c) return Promise.resolve(c)
@@ -34,7 +35,7 @@ export function fetchEta(a: Place, b: Place, mode: Mode, dep: Date): Promise<Eta
     const { Route } = await maps.importLibrary('routes')
     const req: any = {
       origin: { lat: a.lat, lng: a.lon }, destination: { lat: b.lat, lng: b.lon },
-      travelMode: mode === 'car' ? 'DRIVING' : 'TRANSIT',
+      travelMode: mode === 'car' ? 'DRIVING' : mode === 'walk' ? 'WALKING' : 'TRANSIT',
       fields: ['durationMillis', 'staticDurationMillis', 'distanceMeters'],
     }
     if (dep.getTime() > Date.now() + 60000) req.departureTime = dep
@@ -76,22 +77,65 @@ export interface RowEst {
   mode: Mode
   estStart?: string // 被前面交通延後時的預估開始時間
   estArrive?: string // 交通：預估抵達
+  estEnd?: string // 停留結束
   alert?: string // 紅色提醒
   updatedAt?: number
 }
 
+export interface Leg {
+  fromId: string; toId: string; a: Place; b: Place; km: number
+  travel: Travel; min: number; google: boolean; dep?: string
+}
+export const STAY: Record<string, number> = { hotel: 20, meal: 60, sight: 60, transport: 0 }
+export const stayOf = (r: Row, nextPlanned?: number) =>
+  r.entry.stay ?? (nextPlanned != null ? Math.min(Math.max(0, nextPlanned - toMin(r.time)), STAY[r.kind]) : STAY[r.kind])
+
+function endPlace(trip: Trip, r: Row): Place | undefined { return r.kind === 'transport' && r.item?.to ? trip.content.places[r.item.to] : r.place }
+function startPlace(trip: Trip, r: Row): Place | undefined { return r.kind === 'transport' && r.item?.from ? trip.content.places[r.item.from] : r.place }
+function hav(a: Place, b: Place) {
+  const t = Math.PI / 180, dLat = (b.lat - a.lat) * t, dLon = (b.lon - a.lon) * t
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLon / 2) ** 2
+  return 2 * 6371 * Math.asin(Math.sqrt(h))
+}
+/** 沒有 Google 時的粗估 */
+function roughMin(km: number, travel: Travel) {
+  if (travel === 'walk') return Math.round((km * 1.25) / 4.5 * 60)
+  if (travel === 'car') return Math.round((km * 1.3) / 40 * 60) + 3
+  return Math.round((km * 1.3) / 22 * 60) + 10
+}
+
+/** 當天相鄰兩個停留點之間的移動（前一項是交通就從它的終點算；兩點太近就不算） */
+export function dayLegs(trip: Trip, dayRows: Row[]): Omit<Leg, 'min' | 'google'>[] {
+  const act = dayRows.filter(r => !r.skipped)
+  const out: Omit<Leg, 'min' | 'google'>[] = []
+  for (let i = 1; i < act.length; i++) {
+    const p = act[i - 1], q = act[i]
+    if (q.kind === 'transport' && !q.item?.from) continue
+    const a = endPlace(trip, p), b = startPlace(trip, q)
+    if (!a || !b) continue
+    const d = hav(a, b)
+    if (d < 0.25) continue
+    const mode = q.mode
+    const travel: Travel = d <= 1.2 ? 'walk' : mode
+    out.push({ fromId: p.entry.id, toId: q.entry.id, a, b, km: Math.round(d * 10) / 10, travel })
+  }
+  return out
+}
+
 /** 計算某一天的交通預估，並排程「出發前 30 分鐘」的重新估算 */
-export function useDayEstimates(trip: Trip, day: number): { est: Record<string, RowEst>; error: string } {
+export function useDayEstimates(trip: Trip, day: number): { est: Record<string, RowEst>; legs: Record<string, Leg>; error: string } {
   const dayRows = useMemo(() => rows(trip).filter(r => r.day === day), [trip, day])
   const [etas, setEtas] = useState<Record<string, { car?: Eta; transit?: Eta }>>({})
+  const [legEtas, setLegEtas] = useState<Record<string, Eta | null>>({})
   const [tick, setTick] = useState(0)
   const [error, setError] = useState('')
 
-  // 每分鐘檢查一次（讓出發前 40 分鐘內的項目會重新估算）
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 60000); return () => clearInterval(t) }, [])
 
   const jobs = dayRows.filter(r => r.kind === 'transport' && !r.skipped && r.item?.from && r.item?.to)
+  const legDefs = useMemo(() => dayLegs(trip, dayRows), [trip, dayRows])
   const sig = jobs.map(r => `${r.entry.id}@${r.time}`).join('|')
+  const legSig = legDefs.map(l => `${l.fromId}>${l.toId}:${l.travel}`).join('|')
 
   useEffect(() => {
     if (!hasGoogleKey || !jobs.length) return
@@ -101,28 +145,42 @@ export function useDayEstimates(trip: Trip, day: number): { est: Record<string, 
       const a = trip.content.places[r.item!.from!], b = trip.content.places[r.item!.to!]
       const dep = at(trip.meta.startDate, day, r.time)
       if (!a || !b || !dep) return [r.entry.id, {}] as const
-      if (dep.getTime() < now - 30 * 60000) return [r.entry.id, {}] as const // 已經出發很久，不再估算
+      if (dep.getTime() < now - 30 * 60000) return [r.entry.id, {}] as const
       const [car, transit] = await Promise.all([fetchEta(a, b, 'car', dep), fetchEta(a, b, 'transit', dep)])
       return [r.entry.id, { car: car ?? undefined, transit: transit ?? undefined }] as const
     })).then(res => { if (alive) { setEtas(Object.fromEntries(res)); setError(routesError) } })
     return () => { alive = false }
   }, [sig, day, trip.meta.startDate, tick]) // eslint-disable-line
 
-  const est = useMemo(() => schedule(dayRows, etas), [dayRows, etas])
-  return { est, error }
+  useEffect(() => {
+    if (!hasGoogleKey || !legDefs.length) { setLegEtas({}); return }
+    let alive = true
+    const now = Date.now()
+    Promise.all(legDefs.map(async l => {
+      const prev = dayRows.find(r => r.entry.id === l.fromId)!
+      const dep = at(trip.meta.startDate, day, fromMin(toMin(prev.time) + stayOf(prev)))
+      if (!dep || dep.getTime() < now - 30 * 60000) return [l.toId, null] as const
+      return [l.toId, await fetchEta(l.a, l.b, l.travel, dep)] as const
+    })).then(res => { if (alive) { setLegEtas(Object.fromEntries(res)); if (routesError) setError(routesError) } })
+    return () => { alive = false }
+  }, [legSig, day, trip.meta.startDate, tick]) // eslint-disable-line
+
+  const legs = useMemo(() => {
+    const out: Record<string, Leg> = {}
+    legDefs.forEach(l => { const e = legEtas[l.toId]; out[l.toId] = { ...l, min: e ? e.durMin : roughMin(l.km, l.travel), google: !!e } })
+    return out
+  }, [legDefs, legEtas])
+  const est = useMemo(() => schedule(dayRows, etas, legs), [dayRows, etas, legs])
+  return { est, legs, error }
 }
 
 function modeFor(r: Row): Mode { return r.opt?.mode ?? r.mode }
 
-/** 停留時間的預設上限（分）：延誤時，用「計畫的間隔」和這個值較小者壓縮後面的空檔 */
-const STAY: Record<string, number> = { hotel: 20, meal: 60, sight: 60, transport: 0 }
-
-
 /** 依預估把當天時間往後順延：
- *  交通抵達時間＝開始＋（Google 預估，否則用方案的出發→抵達時間）
- *  其他項目停留時間＝min(到下一項的間隔, 住宿 20 分／用餐 60 分／景點 60 分)
- *  每一項的預估開始＝max(原本時間, 前一項預估結束) */
-export function schedule(dayRows: Row[], etas: Record<string, { car?: Eta; transit?: Eta }>): Record<string, RowEst> {
+ *  每一項的預估開始＝max(原本時間, 前一項預估結束＋移動時間)
+ *  交通抵達＝開始＋（Google 預估，否則方案的出發→抵達）
+ *  停留時間＝自訂，否則 min(到下一項的間隔, 住宿 20／用餐 60／景點 60 分) */
+export function schedule(dayRows: Row[], etas: Record<string, { car?: Eta; transit?: Eta }>, legs: Record<string, Leg> = {}): Record<string, RowEst> {
   const out: Record<string, RowEst> = {}
   const active = dayRows.filter(r => !r.skipped)
   dayRows.forEach(r => { out[r.entry.id] = { mode: modeFor(r), ...(etas[r.entry.id] ?? {}) } })
@@ -130,12 +188,14 @@ export function schedule(dayRows: Row[], etas: Record<string, { car?: Eta; trans
   active.forEach((r, i) => {
     const o = out[r.entry.id]
     const planned = toMin(r.time)
-    const start = Math.max(planned, prevEnd)
+    const leg = legs[r.entry.id]
+    const start = Math.max(planned, prevEnd + (leg?.min ?? 0))
     if (start - planned >= 1) o.estStart = fromMin(start)
     const next = active[i + 1]
     if (r.kind !== 'transport') {
-      const gap = next ? Math.max(0, toMin(next.time) - planned) : STAY[r.kind]
-      prevEnd = start + Math.min(gap, STAY[r.kind])
+      const stay = stayOf(r, next ? toMin(next.time) : undefined)
+      o.estEnd = fromMin(start + stay)
+      prevEnd = start + stay
       return
     }
     const e = o.mode === 'car' ? o.car : o.transit
