@@ -9,6 +9,8 @@ import { fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
 import { toast } from '@/lib/toast'
 import { AppHeader } from '@/components/AppHeader'
+import { fetchPhotos, hasGoogleKey, MAPS_KEY } from '@/lib/gmaps'
+import type { Place } from '@/lib/types'
 import { HandMap } from '@/components/HandMap'
 import { Button } from '@/components/ui/button'
 
@@ -27,6 +29,32 @@ export function PrintPage() {
   const [withAlt, setWithAlt] = useState(true)
   const [withNote, setWithNote] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [withPhoto, setWithPhoto] = useState(hasGoogleKey)
+  const [photos, setPhotos] = useState<Record<string, string>>({})
+  const [photoProg, setPhotoProg] = useState<[number, number] | null>(null)
+  useEffect(() => {
+    if (!trip || !withPhoto || !hasGoogleKey) return
+    let alive = true
+    const targets = rows(trip).filter(r => !r.skipped && (r.kind === 'sight' || r.kind === 'meal'))
+    ;(async () => {
+      let done = 0
+      setPhotoProg([0, targets.length])
+      const queue = [...targets]
+      const worker = async () => {
+        for (let r = queue.shift(); r; r = queue.shift()) {
+          const o = r.opt
+          const q = r.place?.query || o?.sub || o?.name || r.name
+          const url = await photoDataUrl(q, r.place)
+          if (!alive) return
+          if (url) setPhotos(p => ({ ...p, [r!.entry.id]: url }))
+          setPhotoProg([++done, targets.length])
+        }
+      }
+      await Promise.all([worker(), worker(), worker()])
+      if (alive) setPhotoProg(null)
+    })()
+    return () => { alive = false }
+  }, [trip?.id, withPhoto]) // eslint-disable-line
   const sheet = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState(1)
@@ -49,7 +77,7 @@ export function PrintPage() {
       const footer = () => { pdf.setFontSize(8); pdf.setTextColor(150); pdf.text(String(page), PW / 2, PH - 14, { align: 'center' }) }
       const blocks = Array.from(sheet.current.querySelectorAll<HTMLElement>('[data-pdf-block]'))
       for (const b of blocks) {
-        const cv = await html2canvas(b, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false })
+        const cv = await html2canvas(b, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, onclone: doc => doc.documentElement.classList.add('pdf-capture') })
         const h = (cv.height * CW) / cv.width
         const keepWithNext = b.dataset.pdfBlock === 'head'
         const need = keepWithNext ? h + 70 : h
@@ -81,24 +109,26 @@ export function PrintPage() {
       <div className="print:hidden">
         <AppHeader title={`匯出 PDF・${trip.meta.name}`} right={<>
           <Button variant="outline" onClick={() => { try { window.print() } catch { toast('這裡無法列印', 'bad') } }} className="px-3"><Printer /><span className="hidden sm:inline">列印</span></Button>
-          <Button onClick={download} disabled={busy} className="px-3">{busy ? <Loader2 className="animate-spin" /> : <Download />}下載 PDF</Button>
+          <Button onClick={download} disabled={busy || (withPhoto && !!photoProg)} className="px-3">{busy ? <Loader2 className="animate-spin" /> : <Download />}下載 PDF</Button>
         </>} />
         <div className="mx-auto flex max-w-[860px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
           <label className="inline-flex items-center gap-2"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={withAlt} onChange={e => setWithAlt(e.target.checked)} />包含備案</label>
           <label className="inline-flex items-center gap-2"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={withNote} onChange={e => setWithNote(e.target.checked)} />包含備註</label>
+          {hasGoogleKey && <label className="inline-flex items-center gap-2"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={withPhoto} onChange={e => setWithPhoto(e.target.checked)} />景點・餐廳照片</label>}
+          {withPhoto && photoProg && <span className="text-xs text-mute" role="status">照片載入中 {photoProg[0]}/{photoProg[1]}</span>}
           <Link to={`/trip/${trip.id}`} className="ml-auto text-primary hover:underline">回到行程</Link>
         </div>
       </div>
       <div ref={wrap} style={{ zoom }} className="pb-10 print:overflow-visible print:p-0">
         <div ref={sheet} style={SHEET_VARS} className="pdf-sheet mx-auto w-[794px] bg-white px-[40px] py-[36px] text-[13px] leading-relaxed text-[#1d1d1b] shadow-[0_2px_20px_rgba(0,0,0,.12)] print:w-auto print:px-0 print:py-0 print:shadow-none">
-          <Sheet trip={trip} withAlt={withAlt} withNote={withNote} />
+          <Sheet trip={trip} withAlt={withAlt} withNote={withNote} photos={withPhoto ? photos : {}} />
         </div>
       </div>
     </>
   )
 }
 
-function Sheet({ trip, withAlt, withNote }: { trip: Trip; withAlt: boolean; withNote: boolean }) {
+function Sheet({ trip, withAlt, withNote, photos }: { trip: Trip; withAlt: boolean; withNote: boolean; photos: Record<string, string> }) {
   const n = dayCount(trip), all = rows(trip), c = costs(trip), cur = trip.content.currency
   const hidden = new Set(trip.hiddenChecks ?? [])
   const checks = [...trip.content.checklist.filter(x => !hidden.has(x.id)), ...trip.extraChecks]
@@ -117,7 +147,7 @@ function Sheet({ trip, withAlt, withNote }: { trip: Trip; withAlt: boolean; with
               {KIND_ORDER.map(k => c.by[k] > 0 && <span key={k} style={{ width: `${(c.by[k] / Math.max(c.pp, 1)) * 100}%`, background: COL[k] }} />)}
             </div>
             <p className="num mt-1.5 flex flex-wrap gap-x-3 text-[11px] text-[var(--mute)]">
-              {KIND_ORDER.map(k => <span key={k}><span className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: COL[k] }} />{KIND_LABEL[k]} {money(c.by[k], cur)}</span>)}
+              {KIND_ORDER.map(k => <span key={k} className="inline-flex items-center gap-1"><span style={{ color: COL[k] }}>●</span>{KIND_LABEL[k]} {money(c.by[k], cur)}</span>)}
             </p>
           </div>
         </div>
@@ -146,13 +176,13 @@ function Sheet({ trip, withAlt, withNote }: { trip: Trip; withAlt: boolean; with
               const o = r.opt
               const alts = withAlt ? r.options.filter(x => x.id !== o?.id) : []
               return (
-                <section key={r.entry.id} data-pdf-block="item" className="grid grid-cols-[58px_1fr_96px] gap-3 border-b border-[var(--line)] py-2.5">
+                <section key={r.entry.id} data-pdf-block="item" className={`grid ${photos[r.entry.id] ? 'grid-cols-[58px_1fr_150px]' : 'grid-cols-[58px_1fr_96px]'} gap-3 border-b border-[var(--line)] py-2.5`}>
                   <div className="num font-serif text-[15px] leading-tight">
                     {r.time}
                     {r.kind === 'transport' && o?.arrive && <span className="block text-[12px] text-[var(--mute)]">↓ {o.arrive}</span>}
                   </div>
                   <div>
-                    <p className="text-[10px] text-[var(--mute)]"><span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={{ background: COL[r.kind] }} />{KIND_SHORT[r.kind]}</p>
+                    <p className="text-[10px] text-[var(--mute)]"><span style={{ color: COL[r.kind] }}>●</span> {KIND_SHORT[r.kind]}</p>
                     <p className="font-serif text-[15px] font-semibold leading-snug">{r.title}</p>
                     {r.name !== r.title && <p>{r.name}{o?.sub && <span className="text-[var(--mute)]">・{o.sub}</span>}</p>}
                     {o?.summary && <p className="text-[12px] text-[var(--mute)]">{o.summary}</p>}
@@ -164,9 +194,10 @@ function Sheet({ trip, withAlt, withNote }: { trip: Trip; withAlt: boolean; with
                     {!!alts.length && <p className="mt-0.5 text-[11px] text-[var(--mute)]">備案：{alts.map(a => a.name + (a.cost ? `（${money(a.cost.amount, cur)}${a.cost.per === 'group' ? '／全團' : ''}）` : '')).join('、')}</p>}
                     {withNote && r.entry.note && <p className="mt-0.5 text-[12px]">備註：{r.entry.note}</p>}
                   </div>
-                  <div className="num text-right">
+                  <div className="text-right">
                     {money(r.costPP, cur)}<span className="text-[10px] text-[var(--mute)]"> /人</span>
                     {r.entry.actual != null && <span className="block text-[10px] text-[var(--ok)]">{r.kind === 'hotel' ? '實際' : '自訂'}</span>}
+                    {photos[r.entry.id] && <img src={photos[r.entry.id]} alt="" className="ml-auto mt-1.5 aspect-[3/2] w-[150px] rounded object-cover" />}
                   </div>
                 </section>
               )
@@ -190,4 +221,30 @@ function Sheet({ trip, withAlt, withNote }: { trip: Trip; withAlt: boolean; with
       <p data-pdf-block="foot" className="mt-6 text-center text-[10px] text-[var(--mute)]">行程手帖・{new Date().toLocaleDateString('zh-TW')} 匯出</p>
     </>
   )
+}
+
+/** 取得地點照片並轉成 data URL（PDF 內嵌用，避免跨網域圖片無法輸出） */
+async function photoDataUrl(q: string, near?: Place): Promise<string | null> {
+  try {
+    const info = await fetchPhotos(q, near)
+    const src = info?.photos[0]?.url
+    if (!src) return null
+    let direct = src
+    try {
+      const u = new URL(src)
+      if (u.hostname === 'places.googleapis.com') {
+        u.searchParams.set('skipHttpRedirect', 'true')
+        if (!u.searchParams.get('key') && MAPS_KEY) u.searchParams.set('key', MAPS_KEY)
+        const j = await (await fetch(u.toString())).json()
+        if (j.photoUri) direct = j.photoUri
+      }
+    } catch { /* 用原網址 */ }
+    const img = new Image(); img.crossOrigin = 'anonymous'
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('img')); img.src = direct })
+    const W = 480, H = 320, cv = document.createElement('canvas'); cv.width = W; cv.height = H
+    const ctx = cv.getContext('2d')!
+    const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s
+    ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h)
+    return cv.toDataURL('image/jpeg', 0.82)
+  } catch { return null }
 }

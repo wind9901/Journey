@@ -96,7 +96,7 @@ export function HandMap({ trip }: { trip: Trip }) {
   const P: [number, number][] = regions.length === 1 ? [[W / 2, H / 2]] : raw.map(([x, y]) => [ox + x * sx, oy + y * sy])
   for (let it = 0; it < 80; it++) {
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
-      const dx = P[j][0] - P[i][0], dy = P[j][1] - P[i][1], d = Math.hypot(dx, dy) || 0.01, need = R[i] + R[j] + 44
+      const dx = P[j][0] - P[i][0], dy = P[j][1] - P[i][1], d = Math.hypot(dx, dy) || 0.01, need = R[i] + R[j] + 56
       if (d < need) { const m = (need - d) / 2, ux = dx / d, uy = dy / d; P[i][0] -= ux * m; P[i][1] -= uy * m; P[j][0] += ux * m; P[j][1] += uy * m }
     }
     P.forEach((p, i) => {
@@ -126,16 +126,20 @@ export function HandMap({ trip }: { trip: Trip }) {
   const labels = regions.map((g, i) => {
     const [x, y] = P[i]
     const t = g.label
-    const w = t.length * 13 + 6
-    for (const [lx, ly, anchor] of [[x, y - R[i] - 6, 'middle'], [x, y + R[i] + 16, 'middle'], [x + R[i] + 6, y + 5, 'start'], [x - R[i] - 6, y + 5, 'end']] as [number, number, string][]) {
+    const w = t.length * 15 + 10
+    const cands = [[x, y - R[i] - 6, 'middle'], [x, y + R[i] + 16, 'middle'], [x + R[i] + 6, y + 5, 'start'], [x - R[i] - 6, y + 5, 'end'],
+      [x + R[i] * 0.7, y - R[i] - 4, 'start'], [x - R[i] * 0.7, y - R[i] - 4, 'end'], [x + R[i] * 0.7, y + R[i] + 16, 'start'], [x - R[i] * 0.7, y + R[i] + 16, 'end']] as [number, number, string][]
+    for (const [lx, ly, anchor] of cands) {
       const x0 = anchor === 'middle' ? lx - w / 2 : anchor === 'start' ? lx : lx - w
-      const box = [x0, ly - 14, x0 + w, ly + 4]
+      const box = [x0, ly - 17, x0 + w, ly + 6]
       if (box[0] < 2 || box[2] > W - 2 || box[1] < 2 || box[3] > H - 2) continue
       if (boxes.some(q => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue
       boxes.push(box)
       return <text key={i} x={lx} y={ly} textAnchor={anchor as 'middle'} className="hand-font" fontSize={14} fill="var(--ink)">{t}</text>
     }
-    return null
+    // 都放不下時，放在圈的上方（寧可貼近也不要不見）
+    const fy = Math.max(16, y - R[i] - 6)
+    return <text key={i} x={Math.min(W - 4, Math.max(4, x))} y={fy} textAnchor="middle" className="hand-font" fontSize={13} fill="var(--ink)" paintOrder="stroke" stroke="var(--soft)" strokeWidth={4}>{t}</text>
   })
 
   return (
