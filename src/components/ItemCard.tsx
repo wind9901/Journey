@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarDays, Car, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
 import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
+import { durText, type RowEst } from '@/lib/routes'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
 import { StatusPill } from '@/components/ui/status'
@@ -14,11 +15,12 @@ import { cn, uid } from '@/lib/utils'
 interface Props {
   row: Row; trip: Trip; prev?: Row; next?: Row; nDays: number; open: boolean
   onToggle: () => void; update: (fn: (t: Trip) => void) => void
+  est?: RowEst
 }
 
 const entryOf = (t: Trip, id: string) => t.plan.find(e => e.id === id)!
 
-export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update }: Props) {
+export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est }: Props) {
   const { entry, item, opt } = row
   const cur = trip.content.currency
   const [del, setDel] = useState(false)
@@ -43,6 +45,13 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
                 className="pointer-events-none absolute left-0 top-full h-0 w-0 opacity-0" />
             </span>
           : <span className="num font-serif text-base sm:text-lg">{row.time}</span>}
+        {est?.estStart && !row.skipped && <span className="num mt-0.5 block text-xs font-medium text-warn" title="因前面交通延後的預估時間">→{est.estStart}</span>}
+        {row.kind === 'transport' && !row.skipped && (est?.estArrive || opt?.arrive) && (
+          <span className="mt-1 flex flex-col items-start" aria-label={`預估 ${est?.estArrive ?? opt?.arrive} 抵達`}>
+            <span className="move-arrow ml-[13px] sm:ml-[16px]" aria-hidden />
+            <span className={cn('num font-serif text-sm sm:text-base', est?.alert ? 'text-bad' : 'text-mute')}>{est?.estArrive ?? opt?.arrive}</span>
+          </span>
+        )}
       </div>
       <div>
         <div className="flex items-start gap-1">
@@ -56,10 +65,19 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
             <span className="mt-0.5 block font-serif text-[17px] leading-snug sm:text-[19px]">{row.title}</span>
             <span className="mt-0.5 block text-sm text-mute">{row.name !== row.title ? row.name : opt?.sub ?? ''}{opt?.short && opt.short !== row.name ? `・${opt.short}` : ''}</span>
             {status && <StatusPill className="mt-2" tone={status.tone} label={status.label} />}
+            {row.kind === 'transport' && !row.skipped && (est?.car || est?.transit) && (
+              <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-mute">
+                <span>Google 預估</span>
+                {est.car && <span className={cn('num inline-flex items-center gap-1', est.mode === 'car' && 'font-medium text-ink')}><Car className="size-3.5" aria-hidden />開車 {durText(est.car.durMin)}{est.car.distKm ? `・${est.car.distKm} km` : ''}</span>}
+                {est.transit && <span className={cn('num inline-flex items-center gap-1', est.mode === 'transit' && 'font-medium text-ink')}><TrainFront className="size-3.5" aria-hidden />大眾運輸 {durText(est.transit.durMin)}</span>}
+                {est.updatedAt && <span className="num">・{new Date(est.updatedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })} 更新</span>}
+              </span>
+            )}
+            {est?.alert && !row.skipped && <span role="alert" className="mt-2 flex"><StatusPill tone="bad" label={est.alert} wrap /></span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 pt-1">
             <span className="num text-right text-sm leading-tight">{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
-              {entry.actual != null && <span className="block text-xs text-ok">實際 {money(entry.actual, cur)}</span>}</span>
+              {entry.actual != null && <span className="block text-xs text-ok">{row.kind === 'hotel' ? '實際' : '自訂'} {money(entry.actual, cur)}{entry.actualPer === 'person' ? '/人' : ''}</span>}</span>
             <ChevronDown className={cn('size-4 text-mute transition-transform', open && 'rotate-180')} aria-hidden />
           </span>
         </button>
@@ -92,13 +110,21 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
               onDelete={opt.id.startsWith('u-') ? () => update(t => { const e = entryOf(t, entry.id); e.extra = (e.extra ?? []).filter(x => x.id !== opt.id); for (const k of Object.keys(e.sel) as (keyof typeof e.sel)[]) if (e.sel[k] === opt.id) delete e.sel[k] }) : undefined} />
               : entry.custom && <CustomDetail row={row} trip={trip} />}
 
-            {row.kind === 'hotel' && (
-              <div className="grid gap-1 sm:max-w-xs">
-                <Label htmlFor={`a-${entry.id}`}>實際費用（全團總額）</Label>
-                <Input id={`a-${entry.id}`} type="number" min={0} inputMode="numeric" placeholder="訂好後填，取代估算" defaultValue={entry.actual ?? ''} key={`a${entry.actual ?? ''}`}
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="grid gap-1">
+                <Label htmlFor={`a-${entry.id}`}>{row.kind === 'hotel' ? '實際費用' : '自訂費用'}</Label>
+                <Input id={`a-${entry.id}`} type="number" min={0} inputMode="numeric" placeholder={`估算 ${money(row.kind === 'hotel' || entry.actualPer !== 'person' ? row.costPP * trip.people : row.costPP, cur)}`}
+                  defaultValue={entry.actual ?? ''} key={`a${entry.actual ?? ''}`} className="h-10 w-36"
                   onBlur={e => { const v = e.target.value.trim(); const n = v === '' ? undefined : Math.max(0, Math.round(+v || 0)); if (n !== entry.actual) update(t => { const x = entryOf(t, entry.id); if (n == null) delete x.actual; else x.actual = n }) }} />
               </div>
-            )}
+              <label className="inline-flex h-10 items-center rounded-md border border-line bg-solid px-2 text-sm">
+                <span className="sr-only">費用計算方式</span>
+                <select value={entry.actualPer ?? 'group'} onChange={e => update(t => { entryOf(t, entry.id).actualPer = e.target.value as 'person' | 'group' })} className="bg-transparent outline-none">
+                  <option value="group">全團總額</option><option value="person">每人</option>
+                </select>
+              </label>
+              {entry.actual != null && <Button variant="ghost" size="sm" className="text-mute" onClick={() => update(t => { const x = entryOf(t, entry.id); delete x.actual; delete x.actualPer })}>改回估算</Button>}
+            </div>
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="調整">
               <Button variant="outline" size="sm" className="w-9 px-0" aria-label="和上一個項目交換時段" disabled={!prev} onClick={() => swap(prev)}><ArrowUp /></Button>
               <Button variant="outline" size="sm" className="w-9 px-0" aria-label="和下一個項目交換時段" disabled={!next} onClick={() => swap(next)}><ArrowDown /></Button>
@@ -113,10 +139,12 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update 
               </label>
               {entry.custom && <Button variant="danger" size="sm" className="w-9 px-0" aria-label="刪除自訂項目" onClick={() => setDel(true)}><Trash2 /></Button>}
             </div>
-            <div className="grid gap-1">
-              <Label htmlFor={`n-${entry.id}`}>備註</Label>
-              <Textarea id={`n-${entry.id}`} defaultValue={entry.note} placeholder="例如：記得帶泳衣" onBlur={e => e.target.value !== entry.note && update(t => { entryOf(t, entry.id).note = e.target.value.slice(0, 1000) })} />
-            </div>
+            <details className="group/note" open={!!entry.note}>
+              <summary className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 text-sm text-mute hover:text-ink">
+                <ChevronDown className="size-4 transition-transform group-open/note:rotate-180" aria-hidden />備註{entry.note ? '' : '（新增）'}
+              </summary>
+              <Textarea id={`n-${entry.id}`} aria-label="備註" defaultValue={entry.note} placeholder="例如：記得帶泳衣" className="mt-1" onBlur={e => e.target.value !== entry.note && update(t => { entryOf(t, entry.id).note = e.target.value.slice(0, 1000) })} />
+            </details>
           </div>
         )}
         {!open && entry.note && <p className="mt-2 text-sm text-mute">備註：{entry.note}</p>}
@@ -158,7 +186,7 @@ function OptionDetail({ o, trip, label, fallbackPlace, onDelete, kind }: { o: Op
       {!!o.details?.length && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{o.details.map((d, i) => <li key={i}>{d}</li>)}</ul>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button asChild size="sm"><a href={mapHref} target="_blank" rel="noopener noreferrer"><MapPin />Google 地圖<span className="sr-only">（開新分頁）</span></a></Button>
-        <Button asChild size="sm" variant="outline"><a href={gPhotos(q)} target="_blank" rel="noopener noreferrer">更多照片<ExternalLink className="size-3" /><span className="sr-only">（開新分頁）</span></a></Button>
+        {kind !== 'transport' && <Button asChild size="sm" variant="outline"><a href={gPhotos(q)} target="_blank" rel="noopener noreferrer">更多照片<ExternalLink className="size-3" /><span className="sr-only">（開新分頁）</span></a></Button>}
         {links.map((l, i) => <ExtLink key={i} href={l.url}>{l.label}</ExtLink>)}
         {onDelete && <Button variant="link" size="sm" className="h-8 text-bad" onClick={onDelete}><Trash2 />刪除這個自訂方案</Button>}
       </div>

@@ -16,7 +16,7 @@ export function exportJson(trip: Trip) {
         place = 'custom-' + e.id
         places.push({ id: place, name: cu.place || cu.title, query: cu.place || cu.title, lat: cu.lat, lng: cu.lon })
       }
-      const cost = e.actual != null ? { amount: e.actual, per: 'group', note: '實際費用' } : { amount: cu.cost, per: 'person' }
+      const cost = e.actual != null ? { amount: e.actual, per: e.actualPer ?? 'group', note: '自訂費用' } : { amount: cu.cost, per: 'person' }
       items.push({
         day: e.day + 1, time: e.time ?? '12:00', kind: cu.kind, title: cu.title, ...(place ? { place } : {}), ...(e.skipped ? { optional: true } : {}),
         options: [{ name: cu.place || cu.title, summary: cu.detail, cost, ...(e.note ? { details: ['備註：' + e.note] } : {}), ...(place ? { place } : {}) }],
@@ -40,7 +40,7 @@ export function exportJson(trip: Trip) {
     const opts = [...order.map(i => byOid.get(i)!), ...pool.filter(o => !selIds.has(o.id))].map(o => {
       const x = strip(o)
       if (selIds.has(o.id)) {
-        if (e.actual != null) x.cost = { amount: e.actual, per: 'group', note: '實際費用' }
+        if (e.actual != null) x.cost = { amount: e.actual, per: e.actualPer ?? 'group', note: '自訂費用' }
         if (e.time) x.time = e.time
         if (e.note) x.details = [...(x.details ?? []), '備註：' + e.note]
       }

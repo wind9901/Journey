@@ -10,7 +10,7 @@ import { Label, Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Confirm } from '@/components/Confirm'
-import { RouteMap } from '@/components/RouteMap'
+import { HandMap } from '@/components/HandMap'
 import { AppHeader } from '@/components/AppHeader'
 import { toast } from '@/lib/toast'
 
@@ -56,7 +56,7 @@ function TripCard({ trip }: { trip: Trip }) {
         <div className="aspect-[3/2] overflow-hidden bg-soft">
           {trip.content.cover && img
             ? <img src={trip.content.cover} alt="" onError={() => setImg(false)} className="h-full w-full object-cover" />
-            : <RouteMap trip={trip} activeDay={0} onPick={() => {}} compact />}
+            : <HandMap trip={trip} />}
         </div>
         <div className="p-4">
           <h2 className="pr-10 font-serif text-lg leading-snug sm:text-xl">{trip.meta.name}</h2>

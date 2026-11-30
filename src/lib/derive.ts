@@ -42,6 +42,8 @@ export function perPerson(o: Option | undefined, people: number) {
   return o.cost.per === 'group' ? o.cost.amount / Math.max(1, people) : o.cost.amount
 }
 
+export const actualPP = (e: PlanEntry, people: number) => e.actual == null ? undefined : e.actualPer === 'person' ? e.actual : e.actual / Math.max(1, people)
+
 export function buildPlan(c: TripContent): PlanEntry[] {
   return c.items.map(it => ({ id: uid(), ref: it.id, day: it.day, skipped: !!it.optional, note: '', sel: {} }))
 }
@@ -77,7 +79,7 @@ export function rows(trip: Trip): Row[] {
       const cu = e.custom
       const place = cu.lat != null && cu.lon != null ? { lat: cu.lat, lon: cu.lon, label: cu.place || cu.title, query: cu.place || undefined } : undefined
       out.push({ entry: e, options: [], kind: cu.kind, title: cu.title, name: cu.place || cu.title, time: e.time ?? '12:00', day: e.day,
-        costPP: e.skipped ? 0 : e.actual != null ? e.actual / Math.max(1, trip.people) : cu.cost, skipped: e.skipped, place, idx, mode: modeOf(trip, e.day) })
+        costPP: e.skipped ? 0 : actualPP(e, trip.people) ?? cu.cost, skipped: e.skipped, place, idx, mode: modeOf(trip, e.day) })
       return
     }
     const it = e.ref ? byId.get(e.ref) : undefined
@@ -88,7 +90,7 @@ export function rows(trip: Trip): Row[] {
     out.push({
       entry: e, item: it, opt, options: allOptions(it, e, mode), kind: it.kind, title: it.title, name: opt?.name ?? it.title,
       time: resolveTime(e, it, opt, mode), day: e.day,
-      costPP: e.skipped ? 0 : e.actual != null ? e.actual / Math.max(1, trip.people) : perPerson(opt, trip.people),
+      costPP: e.skipped ? 0 : actualPP(e, trip.people) ?? perPerson(opt, trip.people),
       skipped: e.skipped, placeId, place: placeOf(c, placeId), idx, mode,
     })
   })

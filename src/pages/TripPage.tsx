@@ -9,6 +9,7 @@ import { exportJson, exportKml, fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
 import { toast } from '@/lib/toast'
 import { useWeather, weatherLabel } from '@/lib/weather'
+import { useDayEstimates } from '@/lib/routes'
 import type { ParsedImport } from '@/lib/parse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -60,6 +61,7 @@ function TripView({ trip }: { trip: Trip }) {
   const tabsRef = useRef<HTMLDivElement>(null)
   const d = Math.min(day, n - 1)
   const wx = useWeather(trip)
+  const { est, error: etaErr } = useDayEstimates(trip, Math.min(day, n - 1))
 
   useEffect(() => { if ((loc.state as { openAi?: boolean } | null)?.openAi) nav(loc.pathname, { replace: true, state: null }) }, []) // eslint-disable-line
   useEffect(() => {
@@ -212,8 +214,9 @@ function TripView({ trip }: { trip: Trip }) {
                 className="h-8 w-36 border-transparent px-1 text-xs hover:border-line sm:text-sm" />
             </span>
           </div>
+          {etaErr && <p role="status" className="mt-1 text-xs text-warn">{etaErr}</p>}
           {w && <p className="mt-0.5 text-[11px] text-mute">天氣預報每天更新（Open-Meteo）</p>}
-          {!!info.tips.length && <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="提醒">{info.tips.map((t, i) => <li key={i}><StatusPill tone="info" label={t} className="whitespace-normal" /></li>)}</ul>}
+          {!!info.tips.length && <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="提醒">{info.tips.map((t, i) => <li key={i}><StatusPill tone="info" label={t} wrap /></li>)}</ul>}
 
           {!trip.content.items.length && !dayRows.length ? (
             <div className="mt-8 grid place-items-center gap-3 rounded-lg border border-dashed border-line px-6 py-12 text-center">
@@ -224,7 +227,7 @@ function TripView({ trip }: { trip: Trip }) {
           ) : (
             <div className="mt-3 border-t border-ink">
               {dayRows.map((r, i) => (
-                <ItemCard key={r.entry.id} row={r} trip={trip} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
+                <ItemCard key={r.entry.id} row={r} trip={trip} est={est[r.entry.id]} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
                   open={!!open[r.entry.id]} onToggle={() => setOpen(o => ({ ...o, [r.entry.id]: !o[r.entry.id] }))} update={update} />
               ))}
               {!dayRows.length && <p className="py-8 text-sm text-mute">這天沒有項目</p>}
