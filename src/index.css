@@ -60,3 +60,12 @@ html.standalone .app-header{padding-top:calc(env(safe-area-inset-top) + 22px)}
 .reader-bar{background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding-top:env(safe-area-inset-top)}
 html.standalone .reader-bar{padding-top:calc(env(safe-area-inset-top) + 22px)}
 .reader-now{background:var(--soft);border-radius:12px;margin:0 -.75em;padding-left:.75em;padding-right:.75em;box-shadow:inset 3px 0 0 var(--primary)}
+.reader-stop{display:grid;grid-template-columns:4em minmax(0,1fr);column-gap:.6em}
+.reader-media{grid-column:2;margin-top:1em}
+/* 橫向（平板／電腦橫放）：文字在左、照片與地圖在右 */
+@media (min-width:900px) and (orientation:landscape){
+  .reader .reader-wrap{max-width:1180px}
+  .reader-stop{grid-template-columns:4em minmax(0,1.1fr) minmax(0,1fr);column-gap:2em;align-items:start}
+  .reader-media{grid-column:3;grid-row:1;margin-top:0}
+  .reader [data-chapter]>header{max-width:none}
+}

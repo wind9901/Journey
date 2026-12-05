@@ -1,11 +1,11 @@
 /* 沈浸式閱讀模式：只留行程本身，大字、留白、一天一章，往下捲就讀完整趟旅程。 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ALargeSmall, X } from 'lucide-react'
+import { ALargeSmall, MapPin, X } from 'lucide-react'
 import type { Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { useStore } from '@/lib/store'
-import { dateRange, dayCount, dayDate, fmtShort, fmtWeek, modeOf, money, rows, type Row } from '@/lib/derive'
+import { dateRange, dayCount, dayDate, fmtShort, fmtWeek, gDir, gSearch, gSearchName, modeOf, money, rows, type Row } from '@/lib/derive'
 import { durText, toMin, useDayEstimates, type Leg, type RowEst } from '@/lib/routes'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
 import { useWeather, weatherLabel } from '@/lib/weather'
@@ -52,7 +52,7 @@ export function ReadPage() {
   return (
     <div className="reader min-h-screen" style={{ ['--rs' as string]: `${SIZES[size]}px` }}>
       <div className={cn('reader-bar fixed inset-x-0 top-0 z-40 transition-transform duration-300', !bar && '-translate-y-full')}>
-        <div className="mx-auto flex max-w-[720px] items-center gap-2 px-4 py-2">
+        <div className="reader-wrap mx-auto flex max-w-[720px] items-center gap-2 px-4 py-2">
           <button type="button" onClick={() => nav(-1)} aria-label="離開閱讀模式" className="grid h-10 w-10 place-items-center rounded-full hover:bg-soft"><X className="size-5" /></button>
           <nav aria-label="跳到日期" className="no-scrollbar flex flex-1 justify-center gap-1 overflow-x-auto">
             {Array.from({ length: n }, (_, i) => (
@@ -66,7 +66,7 @@ export function ReadPage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-[680px] px-6 pb-32 pt-24 sm:px-10">
+      <div className="reader-wrap mx-auto max-w-[680px] px-6 pb-32 pt-24 sm:px-10">
         <header className="mb-16 text-center">
           <p className="text-[11px] tracking-[0.35em] text-mute">TABI LOG</p>
           <h1 className="mt-4 font-serif text-[2.2em] font-semibold leading-tight [text-wrap:balance]">{trip.meta.name}</h1>
@@ -126,7 +126,7 @@ function Chapter({ trip, day }: { trip: Trip; day: number }) {
 
 function LegLine({ leg }: { leg: Leg }) {
   return (
-    <p className="my-1 ml-[4.6em] flex items-center gap-2 text-[0.75em] text-mute">
+    <p className="my-1 ml-[5.4em] flex items-center gap-2 text-[0.75em] text-mute">
       <span className="h-6 border-l border-dashed border-mute" aria-hidden />
       {TRAVEL[leg.travel]} {leg.google ? '' : '約 '}{durText(leg.min)}・{leg.km} km
     </p>
@@ -138,28 +138,39 @@ function Stop({ r, trip, est, now }: { r: Row; trip: Trip; est?: RowEst; now: bo
   const start = est?.estStart ?? r.time
   const end = r.kind === 'transport' ? (r.entry.fixed?.arr ?? est?.estArrive ?? o?.arrive) : est?.estEnd
   const q = r.place?.query || o?.sub || o?.name || r.name
-  const { data: ph } = usePhotos(q, r.place, hasGoogleKey && (r.kind === 'sight' || r.kind === 'meal'))
+  const { data: ph } = usePhotos(q, r.place, hasGoogleKey && r.kind !== 'transport')
   const photo = ph?.photos[0]?.url
+  const from = r.item?.from ? trip.content.places[r.item.from] : undefined
+  const to = r.item?.to ? trip.content.places[r.item.to] : undefined
+  const mapHref = r.kind === 'transport' && from && to ? gDir([from, to], r.mode) : ph?.mapsUrl || (r.place ? gSearch(r.place) : gSearchName(q))
+  const mapLabel = r.kind === 'transport' ? '在 Google 地圖看路線' : '在 Google 地圖開啟'
   return (
-    <article {...(now ? { 'data-now': '' } : {})} className={cn('grid grid-cols-[4em_minmax(0,1fr)] gap-x-[0.6em] py-5', now && 'reader-now')}>
+    <article {...(now ? { 'data-now': '' } : {})} className={cn('reader-stop py-5', now && 'reader-now')}>
       <div className="num pt-[0.15em] font-serif leading-tight">
         <span className={cn('block text-[1.05em]', est?.estStart && 'text-warn')}>{start}</span>
         {end && <span className="mt-1 block text-[0.7em] text-mute">{r.kind === 'transport' ? '↓ ' : '～'}{end}</span>}
       </div>
-      <div>
+      <div className="reader-text">
         <p className="text-[0.7em] tracking-[0.15em] text-mute">
           {KIND[r.kind]}{r.entry.confirmed && <span className="ml-2 tracking-normal text-ok">✓ 已確定</span>}{now && <span className="ml-2 tracking-normal text-primary">● 接下來</span>}
         </p>
         <h3 className="mt-0.5 font-serif text-[1.3em] font-semibold leading-snug">{r.title}</h3>
         {r.name !== r.title && <p className="mt-0.5 text-[0.95em]">{r.name}</p>}
-        {photo && <img src={photo} alt={r.name} loading="lazy" className="fade-edges my-4 aspect-[16/10] w-full rounded object-cover" />}
         {(o?.summary || r.entry.custom?.detail) && <p className="mt-2 leading-[1.85] text-ink">{o?.summary || r.entry.custom?.detail}</p>}
         <p className="mt-2 text-[0.78em] text-mute">
-          {[r.entry.fixed?.label, o?.duration, o?.hours && `營業 ${o.hours}`, r.costPP ? `每人 ${money(r.costPP, trip.content.currency)}` : ''].filter(Boolean).join('　·　')}
+          {[r.entry.fixed?.label, o?.duration, o?.hours && `營業 ${o.hours}`, ph?.rating != null && `Google ★${ph.rating.toFixed(1)}`, r.costPP ? `每人 ${money(r.costPP, trip.content.currency)}` : ''].filter(Boolean).join('　·　')}
         </p>
         {o?.status && o.status.tone !== 'ok' && <p className={cn('mt-1 text-[0.8em]', o.status.tone === 'bad' ? 'text-bad' : 'text-warn')}>※ {o.status.label}</p>}
         {est?.alert && <p className="mt-1 text-[0.8em] text-bad">※ {est.alert}</p>}
         {r.entry.note && <blockquote className="mt-3 border-l-2 border-line pl-3 text-[0.9em] italic text-mute">{r.entry.note}</blockquote>}
+      </div>
+      <div className="reader-media">
+        {photo && <img src={photo} alt={r.name} loading="lazy" className="fade-edges aspect-[16/10] w-full rounded object-cover" />}
+        {ph?.photos[0]?.by && <p className="mt-1 truncate text-right text-[0.6em] text-mute">照片：{ph.photos[0].by}・Google</p>}
+        <a href={mapHref} target="_blank" rel="noopener noreferrer"
+          className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line px-3.5 text-[0.75em] text-primary hover:bg-soft">
+          <MapPin className="size-4" aria-hidden />{mapLabel}<span className="sr-only">（開新分頁）</span>
+        </a>
       </div>
     </article>
   )
