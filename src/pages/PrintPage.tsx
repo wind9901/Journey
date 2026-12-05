@@ -136,7 +136,7 @@ function Sheet({ trip, withAlt, withNote, photos }: { trip: Trip; withAlt: boole
     <>
       <section data-pdf-block="title" className="grid grid-cols-[1fr_300px] gap-6 pb-4">
         <div>
-          <p className="text-[11px] tracking-[0.2em] text-[var(--mute)]">TRIP NOTES</p>
+          <p className="text-[11px] tracking-[0.2em] text-[var(--mute)]">TABI LOG</p>
           <h1 className="mt-1 font-serif text-[30px] font-semibold leading-tight">{trip.meta.name}</h1>
           <p className="num mt-1 text-[var(--mute)]">{dateRange(trip.meta.startDate, n)}</p>
           <p className="mt-1">{trip.meta.origin && `${trip.meta.origin} 出發・`}{trip.people} 人</p>
@@ -174,7 +174,7 @@ function Sheet({ trip, withAlt, withNote, photos }: { trip: Trip; withAlt: boole
             {!!info.tips.length && <p data-pdf-block="tip" className="py-1.5 text-[11px] leading-normal text-[var(--info)]">提醒：{info.tips.join('；')}</p>}
             {list.map(r => {
               const o = r.opt
-              const alts = withAlt ? r.options.filter(x => x.id !== o?.id) : []
+              const alts = withAlt && !r.entry.confirmed ? r.options.filter(x => x.id !== o?.id) : []
               return (
                 <section key={r.entry.id} data-pdf-block="item" className={`grid ${photos[r.entry.id] ? 'grid-cols-[58px_1fr_150px]' : 'grid-cols-[58px_1fr_96px]'} gap-3 border-b border-[var(--line)] py-2.5`}>
                   <div className="num font-serif text-[15px] leading-tight">
@@ -183,7 +183,7 @@ function Sheet({ trip, withAlt, withNote, photos }: { trip: Trip; withAlt: boole
                   </div>
                   <div>
                     <p className="text-[10px] text-[var(--mute)]"><span style={{ color: COL[r.kind] }}>●</span> {KIND_SHORT[r.kind]}</p>
-                    <p className="font-serif text-[15px] font-semibold leading-snug">{r.title}</p>
+                    <p className="font-serif text-[15px] font-semibold leading-snug">{r.title}{r.entry.confirmed && <span className="ml-2 text-[11px] font-normal text-[var(--ok)]">✓ 已確定</span>}</p>
                     {r.name !== r.title && <p>{r.name}{o?.sub && <span className="text-[var(--mute)]">・{o.sub}</span>}</p>}
                     {o?.summary && <p className="text-[12px] text-[var(--mute)]">{o.summary}</p>}
                     {r.entry.custom?.detail && <p className="text-[12px] text-[var(--mute)]">{r.entry.custom.detail}</p>}
@@ -218,7 +218,7 @@ function Sheet({ trip, withAlt, withNote, photos }: { trip: Trip; withAlt: boole
           </ul>
         </section>
       )}
-      <p data-pdf-block="foot" className="mt-6 text-center text-[10px] text-[var(--mute)]">行程手帖・{new Date().toLocaleDateString('zh-TW')} 匯出</p>
+      <p data-pdf-block="foot" className="mt-6 text-center text-[10px] text-[var(--mute)]">たびログ・{new Date().toLocaleDateString('zh-TW')} 匯出</p>
     </>
   )
 }

@@ -53,3 +53,10 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .hand-font{font-family:"Klee One","Noto Sans TC",cursive;font-weight:600;letter-spacing:.02em}
 @media print{@page{size:A4;margin:12mm}[style*=zoom]{zoom:1!important}html,body{background:#fff!important}.pdf-sheet [data-pdf-block]{break-inside:avoid}.pdf-sheet [data-pdf-block=head]{break-after:avoid}}
 .pdf-capture .pdf-sheet *{letter-spacing:.01px!important;font-variant-numeric:normal!important;font-feature-settings:normal!important}
+.app-header{padding-top:env(safe-area-inset-top)}
+/* 加到主畫面（iPad 視窗模式／iPhone）時，系統的半透明標題列會蓋住上緣，多留一點空間 */
+html.standalone .app-header{padding-top:calc(env(safe-area-inset-top) + 22px)}
+.reader{font-size:var(--rs,19px);line-height:1.75}
+.reader-bar{background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding-top:env(safe-area-inset-top)}
+html.standalone .reader-bar{padding-top:calc(env(safe-area-inset-top) + 22px)}
+.reader-now{background:var(--soft);border-radius:12px;margin:0 -.75em;padding-left:.75em;padding-right:.75em;box-shadow:inset 3px 0 0 var(--primary)}

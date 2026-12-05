@@ -4,7 +4,7 @@ import { SyncButton } from './SyncButton'
 import { ThemeButton } from './ThemeButton'
 export function AppHeader({ title, sub, right, below, home = true }: { title: string; sub?: string; right?: React.ReactNode; below?: React.ReactNode; home?: boolean }) {
   return (
-    <header className="glass sticky top-0 z-40 border-b border-line pt-[env(safe-area-inset-top)]">
+    <header className="app-header glass sticky top-0 z-40 border-b border-line">
       <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-2 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] sm:h-16 sm:gap-3 sm:px-6">
         {home && <Link to="/" aria-label="首頁" className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-soft"><House className="size-5" aria-hidden /></Link>}
         <div className="min-w-0 flex-1">

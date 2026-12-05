@@ -58,7 +58,7 @@ export function fetchPhotos(query: string, near?: { lat: number; lon: number }):
   })().catch((e: unknown) => {
     mem.delete(query)
     const msg = String((e as { message?: string })?.message ?? e)
-    console.warn('[行程手帖] 地點照片載入失敗：', msg)
+    console.warn('[たびログ] 地點照片載入失敗：', msg)
     lastError = /PERMISSION_DENIED|not been used|disabled|not authorized|ApiTargetBlocked|API_KEY/i.test(msg)
       ? '金鑰沒有 Places API (New) 的權限：請在 Google Cloud 啟用 Places API (New)，並在金鑰的 API 限制加勾它'
       : /RefererNotAllowed|referer/i.test(msg) ? '金鑰的網站限制不包含這個網址'

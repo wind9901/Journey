@@ -54,7 +54,7 @@ export function fetchEta(a: Place, b: Place, mode: Travel, dep: Date): Promise<E
     return eta
   })().catch((e: unknown) => {
     const msg = String((e as { message?: string })?.message ?? e)
-    console.warn('[行程手帖] 交通時間估算失敗：', msg)
+    console.warn('[たびログ] 交通時間估算失敗：', msg)
     routesError = /PERMISSION_DENIED|not been used|disabled|not authorized|ApiTargetBlocked/i.test(msg)
       ? '金鑰沒有 Routes API 的權限：請在 Google Cloud 啟用 Routes API，並在金鑰的 API 限制加勾它' : ''
     return null

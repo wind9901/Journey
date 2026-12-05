@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Cloud, Route, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, Cloud, Route, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { useStore } from '@/lib/store'
@@ -170,6 +170,7 @@ function TripView({ trip }: { trip: Trip }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent>
+        <DropdownMenuItem onSelect={() => nav(`/read/${trip.id}`)}><BookOpen />閱讀模式</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給 AI 規劃</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('kml')}><MapIcon />匯出 KML（Google 我的地圖）</DropdownMenuItem>
@@ -182,7 +183,7 @@ function TripView({ trip }: { trip: Trip }) {
 
   return (
     <>
-      <AppHeader title={trip.meta.name} sub={dateRange(trip.meta.startDate, n)} right={menu} below={tabs} />
+      <AppHeader title={trip.meta.name} sub={dateRange(trip.meta.startDate, n)} right={<><Button variant="ghost" size="icon" aria-label="閱讀模式" title="閱讀模式" onClick={() => nav(`/read/${trip.id}`)}><BookOpen /></Button>{menu}</>} below={tabs} />
       <div className="mx-auto grid max-w-[1320px] lg:grid-cols-[380px_minmax(0,1fr)]">
         {/* 左欄（手機在上）：花費、待預約、地圖 */}
         <aside className="grid content-start gap-5 border-b border-line px-4 py-5 sm:px-6 lg:border-b-0 lg:border-r lg:py-7">

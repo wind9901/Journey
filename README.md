@@ -1,4 +1,4 @@
-# 行程手帖 TRIP NOTES
+# たびログ TABI LOG
 
 填需求 → AI 規劃（每項都有備案）→ 自由調整 → 在地圖標出地點的旅行規劃網頁 app。
 React + TypeScript + Vite + Tailwind + shadcn/ui + lucide-react + zustand + react-router。

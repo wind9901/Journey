@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CalendarDays, Car, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarDays, Car, Check, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
@@ -29,6 +29,9 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   const cur = trip.content.currency
   const [del, setDel] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [showAlts, setShowAlts] = useState(false)
+  const canConfirm = row.kind === 'hotel' || row.kind === 'transport'
+  const confirmed = canConfirm && !!entry.confirmed
   const timeRef = useRef<HTMLInputElement>(null)
   const setTime = (v: string) => {
     const delta = toMin(v) - toMin(row.time)
@@ -78,7 +81,8 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-xs text-mute">
               <KindIcon kind={row.kind} icon={opt?.icon} className="size-3.5" />{KIND_SHORT[row.kind]}
-              {item && row.options.length > 1 && <span>・{row.options.length} 個方案</span>}
+              {confirmed ? <span className="ml-1 inline-flex items-center gap-0.5 font-medium text-ok"><Check className="size-3.5" aria-hidden />已確定</span>
+                : item && row.options.length > 1 && <span>・{row.options.length} 個方案</span>}
               {!item && <span>・自訂</span>}
             </span>
             <span className="mt-0.5 block font-serif text-[17px] leading-snug sm:text-[19px]">{row.title}</span>
@@ -113,23 +117,38 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
 
         {open && (
           <div id={bodyId} className="mt-4 space-y-4">
-            {row.kind === 'transport' && row.mode === 'transit' && item && <DeparturePicker row={row} trip={trip} est={est} onPick={d => update(t => {
+            {canConfirm && (
+              <label className={cn('flex w-fit cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm', confirmed ? 'border-ok text-ok' : 'border-line')}>
+                <input type="checkbox" className="size-4 accent-[var(--ok)]" checked={confirmed}
+                  onChange={e => { const v = e.target.checked; update(t => { const x = entryOf(t, entry.id); if (v) x.confirmed = true; else delete x.confirmed }); if (v) setShowAlts(false) }} />
+                已確定{row.kind === 'hotel' ? '（已訂房）' : '（已訂票／已決定）'}
+              </label>
+            )}
+            {row.kind === 'transport' && row.mode === 'transit' && item && (!confirmed || showAlts) && <DeparturePicker row={row} trip={trip} est={est} onPick={d => update(t => {
               const me = entryOf(t, entry.id)
               me.time = d.dep
               me.fixed = { dep: d.dep, arr: d.arr, label: d.lines.join(' → '), fromStop: d.fromStop, toStop: d.toStop }
             })} />}
             {item && (
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="選擇方案">
-                {row.options.map((o, i) => {
-                  const mine = o.id.startsWith('u-')
-                  return (
-                    <Button key={o.id} size="sm" variant={o.id === opt?.id ? 'default' : 'outline'} aria-pressed={o.id === opt?.id}
-                      onClick={() => update(t => { const e = entryOf(t, entry.id); e.sel[selKey(item, row.mode)] = o.id; delete e.time })}>
-                      <span className="text-xs opacity-75">{mine ? '自訂' : i === 0 ? '主方案' : `備案 ${i}`}</span>{o.short || o.name}
-                    </Button>
-                  )
-                })}
-                <Button size="sm" variant="ghost" className="border border-dashed border-line" aria-expanded={adding} onClick={() => setAdding(a => !a)}><Plus />自訂</Button>
+              <div>
+                <Button size="sm" variant="ghost" className="-ml-2 text-mute" aria-expanded={showAlts} onClick={() => setShowAlts(v => !v)}>
+                  <ChevronDown className={cn('transition-transform', showAlts && 'rotate-180')} />
+                  {showAlts ? '收起備案' : row.options.length > 1 ? `查看備案（${row.options.length - 1}）` : '新增自訂方案'}
+                </Button>
+                {showAlts && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="選擇方案">
+                    {row.options.map((o, i) => {
+                      const mine = o.id.startsWith('u-')
+                      return (
+                        <Button key={o.id} size="sm" variant={o.id === opt?.id ? 'default' : 'outline'} aria-pressed={o.id === opt?.id}
+                          onClick={() => update(t => { const e = entryOf(t, entry.id); e.sel[selKey(item, row.mode)] = o.id; delete e.time })}>
+                          <span className="text-xs opacity-75">{mine ? '自訂' : i === 0 ? '主方案' : `備案 ${i}`}</span>{o.short || o.name}
+                        </Button>
+                      )
+                    })}
+                    <Button size="sm" variant="ghost" className="border border-dashed border-line" aria-expanded={adding} onClick={() => setAdding(a => !a)}><Plus />自訂</Button>
+                  </div>
+                )}
               </div>
             )}
             {item && adding && <CustomOptionForm onCancel={() => setAdding(false)} onSave={o => {
@@ -137,7 +156,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
               setAdding(false)
             }} />}
 
-            {opt ? <OptionDetail kind={row.kind} o={opt} trip={trip} label={opt.id.startsWith('u-') ? '自訂方案' : optIdx === 0 ? '主方案' : `備案 ${optIdx}`} fallbackPlace={item?.place}
+            {opt ? <OptionDetail kind={row.kind} o={opt} trip={trip} label={confirmed ? '已確定' : opt.id.startsWith('u-') ? '自訂方案' : optIdx === 0 ? '主方案' : `備案 ${optIdx}`} fallbackPlace={item?.place}
               onDelete={opt.id.startsWith('u-') ? () => update(t => { const e = entryOf(t, entry.id); e.extra = (e.extra ?? []).filter(x => x.id !== opt.id); for (const k of Object.keys(e.sel) as (keyof typeof e.sel)[]) if (e.sel[k] === opt.id) delete e.sel[k] }) : undefined} />
               : entry.custom && <CustomDetail row={row} trip={trip} />}
 

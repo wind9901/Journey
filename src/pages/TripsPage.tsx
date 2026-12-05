@@ -22,7 +22,7 @@ export function TripsPage() {
   const [imp, setImp] = useState(false)
   return (
     <>
-    <AppHeader title="我的旅程" home={false} right={<>
+    <AppHeader title="我的旅程" sub="たびログ" home={false} right={<>
       <Button variant="outline" onClick={() => setImp(true)} aria-label="匯入行程檔" className="px-3 sm:px-4"><FileUp /><span className="hidden sm:inline">匯入行程檔</span></Button>
       <Button asChild className="px-3 sm:px-4"><Link to="/new"><Plus />新增旅程</Link></Button>
     </>} />
