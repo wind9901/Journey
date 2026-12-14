@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BookOpen, ChevronLeft, ChevronRight, Cloud, Route, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
-import { useStore } from '@/lib/store'
+import { tripFromImport, useStore } from '@/lib/store'
 import { buildPlan, dateRange, dayCount, dayDate, dayHasModes, dayRoutes, fmtShort, fmtWeek, gDir, modeOf, rows } from '@/lib/derive'
 import { exportJson, exportKml, fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
@@ -281,7 +281,12 @@ function TripView({ trip }: { trip: Trip }) {
         </section>
       </div>
 
-      <AiDialog trip={trip} open={aiOpen} onOpenChange={setAiOpen} onImport={onImport} />
+      <AiDialog trip={trip} open={aiOpen} onOpenChange={setAiOpen} onImport={onImport} onImportNew={(p, label) => {
+        const t = tripFromImport(p)
+        t.meta = { ...trip.meta, name: `${trip.meta.name.replace(/（[^）]*版）$/, '')}（${label}版）` }
+        t.people = trip.people; t.dayModes = [...trip.dayModes]; t.mode = trip.mode
+        store.add(t); nav(`/trip/${t.id}`); toast(`已另存成「${t.meta.name}」`)
+      }} />
       <AddItemDialog open={addOpen} onOpenChange={setAddOpen} day={d} update={update} onAdded={id => { setOpen(o => ({ ...o, [id]: true })); setScrollTo(id) }} />
       <Confirm open={restore} onOpenChange={setRestore} title="還原成 AI 規劃的版本？" body="你選的方案、自訂方案、改過的時間、實際費用、略過、備註與自訂項目都會清掉。" confirmLabel="還原" danger
         onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }); setOpen({}); toast('已還原') }} />

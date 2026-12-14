@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Sparkles, Square } from 'lucide-react'
+import { Check, Copy, ExternalLink, Sparkles, Square } from 'lucide-react'
 import type { Trip } from '@/lib/types'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -10,8 +10,15 @@ import { copyText, getAI } from '@/lib/platform'
 import { Confirm } from './Confirm'
 import { DriveImportButton, driveImportAvailable } from './DriveImportButton'
 
-export function AiDialog({ trip, open, onOpenChange, onImport }: {
+const AIS = [
+  { id: 'gemini', name: 'Gemini', short: 'Gemini', url: 'https://gemini.google.com/app' },
+  { id: 'chatgpt', name: 'ChatGPT', short: 'ChatGPT', url: 'https://chatgpt.com/', prefill: (q: string) => `https://chatgpt.com/?hints=search&q=${encodeURIComponent(q)}` },
+  { id: 'meta', name: 'Meta AI（Muse Spark）', short: 'Muse', url: 'https://www.meta.ai/' },
+] as { id: string; name: string; short: string; url: string; prefill?: (q: string) => string }[]
+
+export function AiDialog({ trip, open, onOpenChange, onImport, onImportNew }: {
   trip: Trip; open: boolean; onOpenChange: (o: boolean) => void; onImport: (p: ParsedImport) => void
+  onImportNew?: (p: ParsedImport, label: string) => void
 }) {
   const prompt = buildPrompt(trip.meta, trip.people)
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
@@ -31,11 +38,26 @@ export function AiDialog({ trip, open, onOpenChange, onImport }: {
     setCopied(ok ? 'ok' : 'fail')
     if (!ok) promptRef.current?.select()
   }
+  const [lastAi, setLastAi] = useState<string | null>(null)
+  const [asNew, setAsNew] = useState(false)
+  const launch = async (a: typeof AIS[number]) => {
+    // 先在頁面還有焦點時開始複製，再於同一次點擊內開新分頁（避免被擋）
+    let copying: Promise<boolean>
+    try { copying = navigator.clipboard.writeText(prompt).then(() => true, () => false) } catch { copying = Promise.resolve(false) }
+    const url = a.prefill && encodeURIComponent(prompt).length < 6000 ? a.prefill(prompt) : a.url
+    const w = window.open(url, '_blank')
+    try { if (w) w.opener = null } catch { /* ignore */ }
+    let ok = await copying
+    if (!ok) ok = await copyText(prompt)
+    setCopied(ok ? 'ok' : 'fail'); setLastAi(a.id); setAsNew(!!trip.content.items.length)
+    if (!w) setErr(`瀏覽器擋住了新分頁，請手動打開 ${a.name}`)
+  }
   const tryImport = (text: string) => {
     setErr('')
     try {
       const p = parseTripJson(text)
-      if (trip.content.items.length) setPending(p)
+      if (asNew && onImportNew) { onImportNew(p, AIS.find(a => a.id === lastAi)?.short ?? 'AI'); onOpenChange(false) }
+      else if (trip.content.items.length) setPending(p)
       else { onImport(p); onOpenChange(false) }
     } catch (e) { setErr((e as Error).message) }
   }
@@ -67,14 +89,27 @@ export function AiDialog({ trip, open, onOpenChange, onImport }: {
             <Textarea id="prompt" ref={promptRef} readOnly value={prompt} className="h-36 font-mono text-xs leading-relaxed" />
             {copied === 'fail' && <p role="alert" className="text-sm text-bad">無法自動複製，已幫你選取全文，請手動複製。</p>}
           </li>
-          <li className="grid gap-1">
-            <p className="text-sm"><span className="num mr-2 text-mute">2</span>貼到有網路搜尋的 AI 助手（例如 Gemini 或開啟網頁搜尋的 Claude）並送出。</p>
+          <li className="grid gap-2">
+            <p className="text-sm"><span className="num mr-2 text-mute">2</span>選一個 AI：會自動複製提示詞並打開它，貼上送出即可</p>
+            <div className="flex flex-wrap gap-2">
+              {AIS.map(a => (
+                <Button key={a.id} variant={lastAi === a.id ? 'default' : 'outline'} size="sm" onClick={() => launch(a)}>
+                  {a.name}<ExternalLink className="size-3" /><span className="sr-only">（開新分頁）</span>
+                </Button>
+              ))}
+            </div>
             {driveImportAvailable() && <p className="text-xs text-mute">用 Gemini 的話：在回覆下方按「分享與匯出 → 匯出至文件」，再回來按下方「從雲端硬碟讀取」選那份文件，就不用複製貼上。</p>}
           </li>
           <li className="grid gap-2">
             <Label htmlFor="json" className="text-ink"><span className="num mr-2 text-mute">3</span>把 AI 回覆的 JSON 貼在這裡</Label>
             <Textarea id="json" value={json} onChange={e => setJson(e.target.value)} placeholder='{"title": "...", "days": [...], ...}' className="h-36 font-mono text-xs" />
             {err && <p role="alert" className="text-sm text-bad">{err}</p>}
+            {onImportNew && !!trip.content.items.length && (
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={asNew} onChange={e => setAsNew(e.target.checked)} />
+                另存成新旅程{lastAi ? `（${trip.meta.name}・${AIS.find(a => a.id === lastAi)?.short}版）` : '，方便比較不同 AI 的規劃'}
+              </label>
+            )}
             <div className="flex flex-wrap justify-end gap-2">
               {ai && (running
                 ? <Button variant="outline" onClick={() => abort.current?.abort()}><Square />停止</Button>
