@@ -8,6 +8,7 @@ import { buildPrompt } from '@/lib/prompt'
 import { parseTripJson, type ParsedImport } from '@/lib/parse'
 import { copyText, getAI } from '@/lib/platform'
 import { Confirm } from './Confirm'
+import { DriveImportButton, driveImportAvailable } from './DriveImportButton'
 
 export function AiDialog({ trip, open, onOpenChange, onImport }: {
   trip: Trip; open: boolean; onOpenChange: (o: boolean) => void; onImport: (p: ParsedImport) => void
@@ -67,7 +68,8 @@ export function AiDialog({ trip, open, onOpenChange, onImport }: {
             {copied === 'fail' && <p role="alert" className="text-sm text-bad">無法自動複製，已幫你選取全文，請手動複製。</p>}
           </li>
           <li className="grid gap-1">
-            <p className="text-sm"><span className="num mr-2 text-mute">2</span>貼到有網路搜尋的 AI 助手（例如開啟網頁搜尋的 Claude）並送出。</p>
+            <p className="text-sm"><span className="num mr-2 text-mute">2</span>貼到有網路搜尋的 AI 助手（例如 Gemini 或開啟網頁搜尋的 Claude）並送出。</p>
+            {driveImportAvailable() && <p className="text-xs text-mute">用 Gemini 的話：在回覆下方按「分享與匯出 → 匯出至文件」，再回來按下方「從雲端硬碟讀取」選那份文件，就不用複製貼上。</p>}
           </li>
           <li className="grid gap-2">
             <Label htmlFor="json" className="text-ink"><span className="num mr-2 text-mute">3</span>把 AI 回覆的 JSON 貼在這裡</Label>
@@ -77,6 +79,7 @@ export function AiDialog({ trip, open, onOpenChange, onImport }: {
               {ai && (running
                 ? <Button variant="outline" onClick={() => abort.current?.abort()}><Square />停止</Button>
                 : <Button variant="outline" onClick={runAi}><Sparkles />直接用 AI 規劃</Button>)}
+              <DriveImportButton onText={t => { setJson(t); tryImport(t) }} onError={setErr} />
               <Button onClick={() => tryImport(json)} disabled={!json.trim() || running}>匯入</Button>
             </div>
             {ai && <p className="text-xs text-mute">「直接用 AI 規劃」不會上網查證，營業時間與價格請再確認；需要最新資訊時用上面的三步驟。</p>}

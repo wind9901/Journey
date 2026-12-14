@@ -41,6 +41,7 @@ function savedToken(): Tok | null {
   try { const t = JSON.parse(ls.get(LS_TOKEN) ?? 'null') as Tok | null; return t && t.exp > Date.now() + 60_000 ? t : null } catch { return null }
 }
 export const hasValidToken = () => !!savedToken()
+export const currentToken = () => savedToken()?.token ?? null
 export const wasConnected = () => !!ls.get(LS_FILE)
 
 /** 要在使用者點擊時呼叫（會開 Google 登入視窗） */
@@ -118,3 +119,61 @@ export async function upload(data: unknown): Promise<string> {
 }
 
 export const fileUrl = () => { const id = getFileId(); return id ? `https://drive.google.com/file/d/${id}/view` : '' }
+
+/* ---------- 從雲端硬碟選檔（Google Picker） ----------
+   drive.file 權限只能讀 app 自己建立的檔案；用 Picker 讓使用者親手選檔，該檔就會開放給這個 app 讀取。
+   可選 Gemini「匯出至文件」產生的 Google 文件，或 .json／.txt 檔。 */
+let pickerLoad: Promise<any> | null = null
+function loadPicker(): Promise<any> {
+  if (pickerLoad) return pickerLoad
+  pickerLoad = new Promise((res, rej) => {
+    const w = window as any
+    const done = () => w.gapi.load('picker', { callback: () => res(w.google.picker), onerror: () => rej(new Error('picker')) })
+    if (w.gapi?.load) return done()
+    const s = document.createElement('script')
+    s.src = 'https://apis.google.com/js/api.js'; s.async = true
+    s.onload = done
+    s.onerror = () => { pickerLoad = null; rej(new Error('無法載入 Google 檔案選擇器')) }
+    document.head.appendChild(s)
+  })
+  return pickerLoad
+}
+
+export interface PickedFile { id: string; name: string; mimeType: string }
+
+/** 開啟雲端硬碟檔案選擇器（要在使用者點擊時呼叫） */
+export async function pickDriveFile(apiKey: string): Promise<PickedFile | null> {
+  const cid = getClientId()
+  if (!cid) throw new Error('還沒設定 Google 用戶端 ID（右上角雲朵按鈕）')
+  const token = currentToken() ?? await signIn()
+  const picker = await loadPicker()
+  const appId = cid.split('-')[0] // 用戶端 ID 開頭的數字就是專案編號
+  return new Promise(resolve => {
+    const view = new picker.DocsView(picker.ViewId.DOCS)
+      .setMimeTypes('application/vnd.google-apps.document,application/json,text/plain,text/markdown')
+      .setMode(picker.DocsViewMode.LIST)
+      .setOwnedByMe(true)
+    const p = new picker.PickerBuilder()
+      .setAppId(appId).setOAuthToken(token).setDeveloperKey(apiKey)
+      .setLocale('zh-TW').setTitle('選擇 Gemini 產生的行程')
+      .addView(view)
+      .setCallback((data: any) => {
+        const a = data[picker.Response.ACTION]
+        if (a === picker.Action.PICKED) {
+          const d = data[picker.Response.DOCUMENTS]?.[0]
+          resolve(d ? { id: d[picker.Document.ID], name: d[picker.Document.NAME], mimeType: d[picker.Document.MIME_TYPE] } : null)
+        } else if (a === picker.Action.CANCEL) resolve(null)
+      })
+      .build()
+    p.setVisible(true)
+  })
+}
+
+/** 讀出選到的檔案文字內容（Google 文件會轉成純文字） */
+export async function readDriveFile(f: PickedFile): Promise<string> {
+  const url = f.mimeType === 'application/vnd.google-apps.document'
+    ? `https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=text/plain`
+    : `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`
+  const r = await api(url)
+  return await r.text()
+}

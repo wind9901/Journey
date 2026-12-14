@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Confirm } from '@/components/Confirm'
 import { HandMap } from '@/components/HandMap'
 import { AppHeader } from '@/components/AppHeader'
+import { DriveImportButton, driveImportAvailable } from '@/components/DriveImportButton'
 import { toast } from '@/lib/toast'
 
 const TRANS = { car: '自駕', transit: '大眾運輸', both: '自駕／大眾運輸' }
@@ -96,6 +97,12 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="匯入行程檔" description="選擇匯出的 JSON 檔，或直接貼上 AI 回覆的 JSON。">
+        {driveImportAvailable() && (
+          <div className="grid gap-1.5">
+            <span className="text-sm text-mute">Gemini 匯出到雲端硬碟的文件</span>
+            <DriveImportButton onText={t => go(t)} onError={setErr} label="從 Google 雲端硬碟選擇" />
+          </div>
+        )}
         <div className="grid gap-1.5">
           <Label htmlFor="imp-file">選擇 JSON 檔</Label>
           <input id="imp-file" type="file" accept=".json,application/json,text/plain" className="text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-line file:bg-bg file:px-3"
