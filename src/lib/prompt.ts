@@ -40,6 +40,7 @@ export function buildPrompt(m: TripMeta, people: number) {
     '5. 每個地點都要有 lat / lng（小數 4 位）和 query（當地語言名稱）。',
     '6. 用當地貨幣；per 寫 person 或 group（全團均分）。',
     '7. 列出要預約或購票的 checklist 與截止時間。只用真實資訊，不要捏造網址。',
+    '8. 第二天起，每天的行程都從前一晚的住宿地出發：當天第一個交通項目的 from（或第一個項目的地點）必須是前一晚住宿的 place id。',
     '',
     '【輸出】只輸出 JSON：',
     '{"title":"","currency":"JPY",',
