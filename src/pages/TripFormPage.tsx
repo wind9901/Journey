@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { openGemini } from '@/lib/gemini'
+import { buildPrompt } from '@/lib/prompt'
+import { toast } from '@/lib/toast'
+import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Minus, Plus } from 'lucide-react'
+import { Minus, Plus, Sparkles } from 'lucide-react'
 import type { Budget, Pace, Slot, TransportPref, Trip, TripMeta } from '@/lib/types'
 import { INTERESTS } from '@/lib/types'
 import { dayPrefs, defaultMeta, emptyContent, initDayModes, useStore } from '@/lib/store'
@@ -39,6 +42,7 @@ export function TripFormPage() {
   const [m, setM] = useState<TripMeta>(() => trip ? { ...trip.meta } : defaultMeta())
   const [people, setPeople] = useState(trip?.people ?? 2)
   const [err, setErr] = useState('')
+  const via = useRef<'gemini' | 'dialog'>('gemini')
   const set = <K extends keyof TripMeta>(k: K, v: TripMeta[K]) => setM(x => ({ ...x, [k]: v }))
   const txt = (k: keyof TripMeta) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.target.value as never)
   const ret = dayDate(m.startDate, m.days - 1)
@@ -68,7 +72,11 @@ export function TripFormPage() {
       const t: Trip = { id: uid(), meta, content: emptyContent(meta.days), mode, dayModes: initDayModes(meta, meta.days, mode), people,
         plan: [], checks: {}, extraChecks: [], dayEdits: {}, createdAt: now, updatedAt: now }
       add(t)
-      nav(`/trip/${t.id}`, { state: { openAi: true } })
+      if (via.current === 'gemini') {
+        const r = openGemini(buildPrompt(meta, people), t.id)
+        r.copied.then(ok => toast(ok ? '已複製提示詞，Gemini 若沒自動帶入就直接貼上' : '無法自動複製提示詞'))
+        nav(`/trip/${t.id}`, r.opened ? undefined : { state: { openAi: true } })
+      } else nav(`/trip/${t.id}`, { state: { openAi: true } })
     }
   }
 
@@ -146,7 +154,10 @@ export function TripFormPage() {
         {err && <p id="f-err" role="alert" className="text-sm text-bad">{err}</p>}
         <div className={cn('flex flex-wrap justify-end gap-2 border-t border-line pt-6')}>
           <Button variant="outline" onClick={() => nav(trip ? `/trip/${trip.id}` : '/')}>取消</Button>
-          <Button type="submit" size="lg">{trip ? '儲存需求' : '建立並交給 AI 規劃'}</Button>
+          {trip ? <Button type="submit" size="lg">儲存需求</Button> : <>
+            <Button type="submit" variant="outline" size="lg" onClick={() => { via.current = 'dialog' }}>其他 AI</Button>
+            <Button type="submit" size="lg" onClick={() => { via.current = 'gemini' }}><Sparkles />建立並用 Gemini 規劃</Button>
+          </>}
         </div>
       </form>
     </div>

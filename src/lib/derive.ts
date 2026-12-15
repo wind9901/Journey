@@ -187,3 +187,36 @@ export function km(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLon / 2) ** 2
   return 2 * R * Math.asin(Math.sqrt(h))
 }
+
+/* ---------- 租車與自駕交通 ---------- */
+const PUBLIC_ICONS = ['train', 'bus', 'plane']
+/** 非大眾運輸的交通（自駕、計程車、步行）：時間軸上只畫一行，不佔一張卡片 */
+export function isLineTransport(r: Row) {
+  if (r.kind !== 'transport' || !r.opt) return false
+  if (r.opt.mode === 'transit' || PUBLIC_ICONS.includes(r.opt.icon ?? '')) return false
+  return r.opt.mode === 'car' || ['car', 'taxi', 'walk'].includes(r.opt.icon ?? '') || !!r.opt.rental || /租車|レンタカー|還車|返却|自駕|開車/.test(r.opt.name + r.title)
+}
+function rentalRole(r: Row): 'pickup' | 'dropoff' | undefined {
+  if (r.kind !== 'transport' || !r.opt) return undefined
+  if (r.opt.rental) return r.opt.rental
+  if (/還車|返車|返却/.test(r.title + r.opt.name)) return 'dropoff'
+  if (/租車|レンタカー|rent a car|rental/i.test(r.opt.name)) return 'pickup'
+  return undefined
+}
+/** 整趟旅程的取車（第一個）與還車（最後一個）項目 */
+export function rentalMarks(trip: Trip): Record<string, 'pickup' | 'dropoff'> {
+  const list = rows(trip).filter(r => !r.skipped).sort((a, b) => a.day - b.day || a.time.localeCompare(b.time))
+  const out: Record<string, 'pickup' | 'dropoff'> = {}
+  const pick = list.find(r => rentalRole(r) === 'pickup')
+  const drops = list.filter(r => rentalRole(r) === 'dropoff')
+  if (pick) out[pick.entry.id] = 'pickup'
+  if (drops.length) out[drops[drops.length - 1].entry.id] = 'dropoff'
+  return out
+}
+/** 取車／還車地點名稱 */
+export function rentalShop(trip: Trip, r: Row, role: 'pickup' | 'dropoff') {
+  if (r.opt?.shop) return r.opt.shop
+  const p = role === 'pickup' ? placeOf(trip.content, r.item?.from) : r.place ?? placeOf(trip.content, r.item?.to)
+  if (role === 'dropoff') { const n = (r.opt?.name ?? '').replace(/還車|返車|返却/g, '').trim(); if (n) return n }
+  return p?.label ?? ''
+}

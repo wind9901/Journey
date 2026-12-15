@@ -41,6 +41,7 @@ export function buildPrompt(m: TripMeta, people: number) {
     '6. 用當地貨幣；per 寫 person 或 group（全團均分）。',
     '7. 列出要預約或購票的 checklist 與截止時間。只用真實資訊，不要捏造網址。',
     '8. 第二天起，每天的行程都從前一晚的住宿地出發：當天第一個交通項目的 from（或第一個項目的地點）必須是前一晚住宿的 place id。',
+    '9. 自駕（租車）時：第一段開車的交通方案加 "rental":"pickup" 和 "shop"（租車公司＋取車店名），from 是取車地點；還車時另立一個 title 為「還車」的 transport 項目，place 是還車地點，方案加 "rental":"dropoff" 和 "shop"。',
     '',
     '【輸出】只輸出 JSON：',
     '{"title":"","currency":"JPY",',
@@ -49,7 +50,7 @@ export function buildPrompt(m: TripMeta, people: number) {
     ' "items":[{"day":1,"time":"HH:MM","kind":"transport|sight|meal|hotel","title":"","place":"","from":"","to":"",',
     '   "options":[{"name":"","short":"","sub":"","summary":"","time":"","arrive":"","duration":"","hours":"",',
     '     "status":{"label":"","tone":"ok"},"rating":{"source":"","score":""},',
-    '     "cost":{"amount":0,"per":"person"},"details":[],"links":[{"label":"","url":""}],"place":""}]}],',
+    '     "cost":{"amount":0,"per":"person"},"details":[],"links":[{"label":"","url":""}],"place":"","icon":"","mode":"","rental":"","shop":""}]}],',
     ' "checklist":[{"label":"","due":""}]}',
     `規則：day 1–${m.days}，days 共 ${m.days} 筆；options 第一個是主方案；place / from / to 要對應 places 的 id；icon 可用 train、bus、car、plane、taxi、walk。`,
   ]

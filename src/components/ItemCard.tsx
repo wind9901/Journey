@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowUp, CalendarDays, Car, Check, Minus, SlidersHorizontal, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
+import { KeyRound, ArrowDown, ArrowUp, CalendarDays, Car, Check, Minus, SlidersHorizontal, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
-import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, money, placeOf, selKey, type Row } from '@/lib/derive'
+import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, isLineTransport, money, placeOf, rentalShop, selKey, type Row } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
 import { durText, fromMin, STAY, toMin, useDepartures, type Departure, type RowEst } from '@/lib/routes'
 import { toast } from '@/lib/toast'
@@ -20,11 +20,12 @@ interface Props {
   after?: Row[] // 同一天後面的項目（調整時間時一起移動）
   cascade?: boolean
   onPullEarlier?: (minutes: number) => void
+  rental?: 'pickup' | 'dropoff'
 }
 
 const entryOf = (t: Trip, id: string) => t.plan.find(e => e.id === id)!
 
-export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est, after = [], cascade = true, onPullEarlier }: Props) {
+export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update, est, after = [], cascade = true, onPullEarlier, rental }: Props) {
   const { entry, item, opt } = row
   const cur = trip.content.currency
   const [del, setDel] = useState(false)
@@ -54,6 +55,53 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   const mapHref = row.kind === 'transport' && from && to ? gDir([from, to], row.mode)
     : row.place ? gSearch(row.place) : gSearchName(opt?.sub || row.name)
 
+  const line = isLineTransport(row)
+  const rentalChip = (role: 'pickup' | 'dropoff') => {
+    const shop = rentalShop(trip, row, role)
+    const p = role === 'pickup' ? from ?? row.place : row.place ?? to
+    return (
+      <div className="rental-chip flex min-h-[40px] items-center gap-2 rounded-lg px-3 py-1.5 text-sm">
+        <KeyRound className="size-4 shrink-0 text-accent" aria-hidden />
+        <span className="shrink-0 font-medium text-accent">{role === 'pickup' ? '取車' : '還車'}</span>
+        <span className="min-w-0 flex-1 leading-snug">{shop || (role === 'pickup' ? '租車' : '還車')}</span>
+        {(p || shop) && <a href={shop ? gSearchName(shop) : gSearch(p!)} target="_blank" rel="noopener noreferrer" aria-label={`在 Google 地圖開啟：${shop || p?.label}（開新分頁）`}
+          className="-my-1 -mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-md text-primary hover:bg-soft"><MapPin className="size-4" aria-hidden /></a>}
+      </div>
+    )
+  }
+  if (line && !open) {
+    const arrive = est?.estArrive ?? opt?.arrive
+    const dur = est?.car ? `${durText(est.car.durMin)}${est.car.distKm ? `・${est.car.distKm} km` : ''}` : opt?.duration
+    const dropOnly = rental === 'dropoff'
+    return (
+      <article id={`item-${entry.id}`} data-kind="transport" data-line="" className={cn('tl-item tl-line grid grid-cols-[44px_18px_minmax(0,1fr)] gap-x-2 py-2 sm:grid-cols-[60px_24px_minmax(0,1fr)] sm:gap-x-3', row.skipped && 'tl-skip opacity-60')}>
+        <div className="pt-2 leading-tight">
+          <span className={cn('num font-serif text-sm sm:text-base', shifted ? 'text-warn' : 'text-mute')}>{shifted ? est!.estStart : row.time}</span>
+          {!dropOnly && arrive && !row.skipped && <span className={cn('num block text-[11px]', est?.alert ? 'text-bad' : 'text-mute')}>→ {arrive}</span>}
+        </div>
+        <div className="tl-rail" aria-hidden><span className="tl-icon">{rental ? <KeyRound /> : <KindIcon kind="transport" icon={opt?.icon} />}</span></div>
+        <div className="min-w-0 space-y-1.5">
+          {rental && rentalChip(rental)}
+          {!dropOnly && (
+            <button type="button" onClick={onToggle} aria-expanded={false} aria-controls={bodyId}
+              className="press flex min-h-[44px] w-full min-w-0 items-center gap-2 rounded-2xl border border-dashed border-line px-3 py-1.5 text-left text-sm hover:bg-soft">
+              <KindIcon kind="transport" icon={opt?.icon} className="size-4 shrink-0 text-mute" />
+              <span className="min-w-0 flex-1 leading-snug">
+                <span className="block">{row.title}</span>
+                <span className="block text-xs text-mute">{[opt?.short && opt.short !== row.title ? opt.short : '', dur].filter(Boolean).join('・')}</span>
+              </span>
+              {confirmed && <Check className="size-3.5 shrink-0 text-accent" aria-label="已確定" />}
+              {row.costPP > 0 && <span className="num shrink-0 text-xs text-mute">{money(row.costPP, cur)}/人</span>}
+              <ChevronDown className="size-4 shrink-0 text-mute" aria-hidden />
+            </button>
+          )}
+          {dropOnly && <button type="button" onClick={onToggle} className="text-xs text-mute underline-offset-2 hover:underline">備註、費用</button>}
+          {est?.alert && !row.skipped && <span role="alert" className="flex"><StatusPill tone="bad" label={est.alert} wrap /></span>}
+        </div>
+      </article>
+    )
+  }
+
   return (
     <article id={`item-${entry.id}`} data-kind={row.kind} className={cn('tl-item fade-in grid grid-cols-[44px_18px_minmax(0,1fr)] gap-x-2 py-3.5 sm:grid-cols-[60px_24px_minmax(0,1fr)] sm:gap-x-3', row.skipped && 'tl-skip opacity-60')}>
       <div className="pt-0.5">
@@ -79,7 +127,8 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
       <div className="tl-rail" aria-hidden><span className="tl-dot" /></div>
       <div className="relative">
         {confirmed && <span className="stamp" aria-hidden>確定</span>}
-        <div className={cn('flex items-start gap-1', row.kind === 'transport' && 'ticket')}>
+        {line && rental && <div className="mb-2">{rentalChip(rental)}</div>}
+        <div className={cn('flex items-start gap-1', row.kind === 'transport' && !line && 'ticket')}>
         <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId} className="flex min-w-0 flex-1 items-start justify-between gap-3 text-left">
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-xs text-mute">
@@ -104,7 +153,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
             {entry.fixed && !row.skipped && <span className="mt-1.5 block text-xs text-mute">已選班次：{entry.fixed.dep} {entry.fixed.fromStop ?? ''} → {entry.fixed.arr} {entry.fixed.toStop ?? ''}・{entry.fixed.label}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 pt-1">
-            <span className={cn('num hidden text-right text-sm leading-tight sm:block', row.kind === 'transport' && 'ticket-stub')}>{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
+            <span className={cn('num hidden text-right text-sm leading-tight sm:block', row.kind === 'transport' && !line && 'ticket-stub')}>{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
               {entry.actual != null && <span className="block text-xs text-ok">{row.kind === 'hotel' ? '實際' : '自訂'} {money(entry.actual, cur)}{entry.actualPer === 'person' ? '/人' : ''}</span>}</span>
             <ChevronDown className={cn('size-4 text-mute transition-transform', open && 'rotate-180')} aria-hidden />
           </span>

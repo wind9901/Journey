@@ -13,7 +13,7 @@ import { Label, Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Confirm } from '@/components/Confirm'
-import { HandMap } from '@/components/HandMap'
+import { TripMiniMap } from '@/components/TripMiniMap'
 import { AppHeader } from '@/components/AppHeader'
 import { DriveImportButton, driveImportAvailable } from '@/components/DriveImportButton'
 import { toast } from '@/lib/toast'
@@ -62,7 +62,7 @@ function TripCard({ trip }: { trip: Trip }) {
           <div className="aspect-[3/2] overflow-hidden rounded-t-lg bg-soft">
             {trip.content.cover && img
               ? <img src={trip.content.cover} alt="" onError={() => setImg(false)} className="h-full w-full object-cover" />
-              : <HandMap trip={trip} />}
+              : <TripMiniMap trip={trip} />}
           </div>
           <Polaroids trip={trip} />
         </div>

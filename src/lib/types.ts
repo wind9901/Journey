@@ -22,6 +22,8 @@ export interface Option {
   links?: { label: string; url: string }[]
   image?: string
   place?: string
+  rental?: 'pickup' | 'dropoff' // 租車：取車／還車
+  shop?: string // 租車公司與店名
 }
 
 export interface Item {

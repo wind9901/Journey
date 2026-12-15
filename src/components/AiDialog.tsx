@@ -11,7 +11,7 @@ import { Confirm } from './Confirm'
 import { DriveImportButton, driveImportAvailable } from './DriveImportButton'
 
 const AIS = [
-  { id: 'gemini', name: 'Gemini', short: 'Gemini', url: 'https://gemini.google.com/app' },
+  { id: 'gemini', name: 'Gemini', short: 'Gemini', url: 'https://gemini.google.com/app', prefill: (q: string) => `https://gemini.google.com/app?q=${encodeURIComponent(q)}` },
   { id: 'chatgpt', name: 'ChatGPT', short: 'ChatGPT', url: 'https://chatgpt.com/', prefill: (q: string) => `https://chatgpt.com/?hints=search&q=${encodeURIComponent(q)}` },
   { id: 'meta', name: 'Meta AI（Muse Spark）', short: 'Muse', url: 'https://www.meta.ai/' },
 ] as { id: string; name: string; short: string; url: string; prefill?: (q: string) => string }[]
@@ -44,7 +44,7 @@ export function AiDialog({ trip, open, onOpenChange, onImport, onImportNew }: {
     // 先在頁面還有焦點時開始複製，再於同一次點擊內開新分頁（避免被擋）
     let copying: Promise<boolean>
     try { copying = navigator.clipboard.writeText(prompt).then(() => true, () => false) } catch { copying = Promise.resolve(false) }
-    const url = a.prefill && encodeURIComponent(prompt).length < 6000 ? a.prefill(prompt) : a.url
+    const url = a.prefill && encodeURIComponent(prompt).length < 7000 ? a.prefill(prompt) : a.url
     const w = window.open(url, '_blank')
     try { if (w) w.opener = null } catch { /* ignore */ }
     let ok = await copying

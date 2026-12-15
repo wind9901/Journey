@@ -28,6 +28,10 @@ import { AddItemDialog } from '@/components/AddItemDialog'
 import { LegConnector } from '@/components/LegConnector'
 import { DayCover } from '@/components/DayCover'
 import { AiDialog } from '@/components/AiDialog'
+import { GeminiBar } from '@/components/GeminiBar'
+import { openGemini } from '@/lib/gemini'
+import { buildPrompt } from '@/lib/prompt'
+import { rentalMarks } from '@/lib/derive'
 import { Confirm } from '@/components/Confirm'
 import { cn } from '@/lib/utils'
 
@@ -142,6 +146,19 @@ function TripView({ trip }: { trip: Trip }) {
   const w = wx.status !== 'off' ? wx.days[d] : undefined
   const sunrise = w?.sunrise ?? info.sunrise, sunset = w?.sunset ?? info.sunset
 
+  const marks = useMemo(() => rentalMarks(trip), [trip])
+  const goGemini = () => {
+    const r = openGemini(buildPrompt(trip.meta, trip.people), trip.id)
+    if (!r.opened) toast('瀏覽器擋住了新分頁，請允許彈出視窗')
+    r.copied.then(ok => toast(ok ? '已複製提示詞，Gemini 若沒自動帶入就直接貼上' : '無法自動複製，請改用「交給 AI 規劃」'))
+  }
+  const importGemini = (p: ParsedImport) => {
+    if (!trip.content.items.length) return onImport(p)
+    const t = tripFromImport(p)
+    t.meta = { ...trip.meta, name: `${trip.meta.name.replace(/（[^）]*版）$/, '')}（Gemini版）` }
+    t.people = trip.people; t.dayModes = [...trip.dayModes]; t.mode = trip.mode
+    store.add(t); nav(`/trip/${t.id}`); toast(`已另存成「${t.meta.name}」`)
+  }
   const onImport = (p: ParsedImport) => { store.setContent(trip.id, p); setDay(0); setOpen({}); toast('已匯入 AI 規劃') }
   const doExport = async (kind: 'kml' | 'json') => {
     const r = kind === 'kml'
@@ -196,7 +213,8 @@ function TripView({ trip }: { trip: Trip }) {
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem onSelect={() => nav(`/read/${trip.id}`)}><BookOpen />閱讀模式</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給 AI 規劃</DropdownMenuItem>
+        <DropdownMenuItem onSelect={goGemini}><Sparkles />用 Gemini 規劃</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給其他 AI／手動貼上</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('kml')}><MapIcon />匯出 KML（Google 我的地圖）</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/print/${trip.id}`)}><FileText />匯出 PDF／列印</DropdownMenuItem>
@@ -284,7 +302,10 @@ function TripView({ trip }: { trip: Trip }) {
             <div className="mt-8 grid place-items-center gap-3 rounded-lg border border-dashed border-line px-6 py-12 text-center">
               <p className="font-serif text-lg">還沒有行程</p>
               <p className="max-w-sm text-sm text-mute">把需求交給 AI 規劃，每個交通、景點、用餐、住宿都會附上備案。</p>
-              <Button onClick={() => setAiOpen(true)}><Sparkles />交給 AI 規劃</Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={goGemini}><Sparkles />用 Gemini 規劃</Button>
+                <Button variant="outline" onClick={() => setAiOpen(true)}>其他 AI／手動貼上</Button>
+              </div>
             </div>
           ) : (
             <div className="timeline mt-4">
@@ -293,7 +314,7 @@ function TripView({ trip }: { trip: Trip }) {
                   {legs[r.entry.id] && <LegConnector leg={legs[r.entry.id]} late={!!est[r.entry.id]?.estStart} />}
                   <ItemCard row={r} trip={trip} est={est[r.entry.id]} prev={dayRows[i - 1]} next={dayRows[i + 1]} nDays={n}
                     after={dayRows.slice(i + 1)} cascade={cascade}
-                    onPullEarlier={m => pullEarlier(i, m)}
+                    onPullEarlier={m => pullEarlier(i, m)} rental={marks[r.entry.id]}
                     open={!!open[r.entry.id]} onToggle={() => setOpen(o => ({ ...o, [r.entry.id]: !o[r.entry.id] }))} update={update} />
                 </Fragment>
               ))}
@@ -317,6 +338,7 @@ function TripView({ trip }: { trip: Trip }) {
         t.people = trip.people; t.dayModes = [...trip.dayModes]; t.mode = trip.mode
         store.add(t); nav(`/trip/${t.id}`); toast(`已另存成「${t.meta.name}」`)
       }} />
+      <GeminiBar trip={trip} onImport={importGemini} onOpenDialog={() => setAiOpen(true)} />
       <AddItemDialog open={addOpen} onOpenChange={setAddOpen} day={d} update={update} onAdded={id => { setOpen(o => ({ ...o, [id]: true })); setScrollTo(id) }} />
       <Confirm open={restore} onOpenChange={setRestore} title="還原成 AI 規劃的版本？" body="你選的方案、自訂方案、改過的時間、實際費用、略過、備註與自訂項目都會清掉。" confirmLabel="還原" danger
         onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }); setOpen({}); toast('已還原') }} />

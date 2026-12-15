@@ -40,7 +40,7 @@ export const SAMPLE = {
   ],
   items: [
     { day: 1, time: '13:00', kind: 'transport', title: '札幌 → 釧路', from: 'sapporo', to: 'kushiro', options: [
-      { name: '租車自駕（道東道）', short: '自駕', mode: 'car', icon: 'car', time: '13:00', arrive: '17:30', duration: '約 4.5 小時・約 300 km', summary: '札幌站前取車，走道東道到釧路。冬季務必選 4WD＋雪胎，記得加兒童座椅。', cost: C(66000, 'group', '4 日租車＋油資＋高速費概算'), status: S('需預約', 'warn') },
+      { name: '租車自駕（道東道）', short: '自駕', mode: 'car', icon: 'car', rental: 'pickup', shop: 'トヨタレンタカー 札幌駅北口店', time: '13:00', arrive: '17:30', duration: '約 4.5 小時・約 300 km', summary: '札幌站前取車，走道東道到釧路。冬季務必選 4WD＋雪胎，記得加兒童座椅。', cost: C(66000, 'group', '4 日租車＋油資＋高速費概算'), status: S('需預約', 'warn') },
       { name: '租車（一般道 國道 38 號）', short: '一般道', mode: 'car', icon: 'car', time: '12:30', arrive: '18:30', duration: '約 6 小時・約 310 km', summary: '不走高速省過路費，但冬季路況慢。', cost: C(58000, 'group', '租車＋油資概算'), status: S('較慢', 'info') },
       { name: 'JR 特急おおぞら', short: '特急', mode: 'transit', icon: 'train', time: '14:00', arrive: '18:00', duration: '約 4 小時', summary: '札幌直達釧路，車上可休息。年末返鄉潮，指定席要早買。', cost: C(9990, 'person', '指定席概算'), status: S('時刻請以 JR 北海道為準', 'warn') },
       { name: '都市間巴士 スターライト釧路号', short: '巴士', mode: 'transit', icon: 'bus', time: '13:30', arrive: '19:00', duration: '約 5.5 小時', summary: '比 JR 便宜，中途有休息站。', cost: C(5880), status: S('年末班次請查詢', 'warn') },
@@ -134,7 +134,7 @@ export const SAMPLE = {
       { name: '釧路站便當', mode: 'transit', summary: '轉車時買便當上車吃。', cost: C(1300), place: 'kushiro' },
     ] },
     { day: 4, time: '17:30', kind: 'transport', title: '還車', modes: ['car'], place: 'sapporo', options: [
-      { name: '札幌站前 還車', icon: 'car', summary: '還車前加滿油。', cost: C(0), place: 'sapporo' },
+      { name: '札幌站前 還車', icon: 'car', rental: 'dropoff', shop: 'トヨタレンタカー 札幌駅北口店', summary: '還車前加滿油。', cost: C(0), place: 'sapporo' },
     ] },
   ],
   checklist: [

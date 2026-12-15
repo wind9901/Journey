@@ -62,6 +62,8 @@ function parseOption(o: unknown): Option | null {
   const t = normTime(o.time); if (t) opt.time = t
   if (MODES.includes(o.mode as Mode)) opt.mode = o.mode as Mode
   if (ICONS.includes(o.icon as Icon)) opt.icon = o.icon as Icon
+  if (o.rental === 'pickup' || o.rental === 'dropoff') opt.rental = o.rental
+  s('shop', str(o.shop, 80))
   if (Array.isArray(o.details)) { const d = o.details.map(x => str(x, 300)).filter(Boolean).slice(0, 12); if (d.length) opt.details = d }
   if (st && str(st.label)) opt.status = { label: str(st.label, 60), tone: TONES.includes(st.tone as Tone) ? (st.tone as Tone) : 'info' }
   if (ra && (str(ra.score) || str(ra.source))) opt.rating = { source: str(ra.source, 40), score: str(ra.score, 20) }

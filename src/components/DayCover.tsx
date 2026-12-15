@@ -1,7 +1,31 @@
-/* 每天開頭的封面：當天第一個景點／餐廳的照片淡淡鋪底，大字日期與「一日目」 */
+/* 每天開頭的封面：當天景點中 Google 評論數最多（最受歡迎）那個地點的照片淡淡鋪底，大字日期與「一日目」 */
+import { useEffect, useMemo, useState } from 'react'
 import type { Trip } from '@/lib/types'
 import { dayDate, fmtShort, fmtWeek, rows } from '@/lib/derive'
-import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
+import { fetchPhotos, hasGoogleKey } from '@/lib/gmaps'
+
+/** 當天所有景點（沒有景點時用餐廳）裡，Google 評論數最多的那張照片 */
+export function useDayCoverPhoto(trip: Trip, day: number) {
+  const cands = useMemo(() => {
+    const list = rows(trip).filter(r => r.day === day && !r.skipped && (r.place || r.opt))
+    const sights = list.filter(r => r.kind === 'sight')
+    return (sights.length ? sights : list.filter(r => r.kind === 'meal')).slice(0, 8)
+      .map(r => ({ q: r.place?.query || r.opt?.sub || r.opt?.name || r.name, near: r.place }))
+  }, [trip, day])
+  const sig = cands.map(c => c.q).join('|')
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    if (!hasGoogleKey || !cands.length) { setUrl(undefined); return }
+    let alive = true
+    Promise.all(cands.map(c => fetchPhotos(c.q, c.near))).then(res => {
+      if (!alive) return
+      const best = res.filter(r => r?.photos[0]).sort((a, b) => (b!.ratingCount ?? 0) - (a!.ratingCount ?? 0))[0]
+      setUrl(best?.photos[0].url)
+    })
+    return () => { alive = false }
+  }, [sig]) // eslint-disable-line
+  return url
+}
 import { cn } from '@/lib/utils'
 
 const KAN = '〇一二三四五六七八九'
@@ -12,10 +36,7 @@ export function kanjiNum(n: number) {
 }
 
 export function DayCover({ trip, day, weather, className }: { trip: Trip; day: number; weather?: string; className?: string }) {
-  const first = rows(trip).find(r => r.day === day && !r.skipped && (r.kind === 'sight' || r.kind === 'meal') && (r.place || r.opt))
-  const q = first ? (first.place?.query || first.opt?.sub || first.opt?.name || first.name) : ''
-  const { data } = usePhotos(q, first?.place, hasGoogleKey && !!first)
-  const photo = data?.photos[0]?.url
+  const photo = useDayCoverPhoto(trip, day)
   const dt = dayDate(trip.meta.startDate, day)
   const today = dt && new Date().toDateString() === dt.toDateString()
   return (

@@ -11,13 +11,13 @@
   --c-meal:oklch(0.7 0.11 70); --c-sight:oklch(0.6 0.08 160);
   --accent:#c8432f; --accent-soft:rgba(200,67,47,.1);
 }
-:root[data-theme=dark]{ color-scheme: dark; --accent:#e2705a; --accent-soft:rgba(226,112,90,.14); --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:#292826; --solid:#2c2b28;
-  --primary:oklch(0.8 0.05 255); --primary-fg:#14181e; --off:#6d6b66;
-  --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230); --ok:oklch(0.72 0.12 150); --bad:oklch(0.7 0.15 27); --info:oklch(0.72 0.1 245); }
+:root[data-theme=dark]{ color-scheme: dark; --accent:#ef8a72; --accent-soft:rgba(239,138,114,.16); --bg:#1b1a18; --ink:#f3f1ec; --mute:#bdb9b1; --line:#4a4743; --soft:#2f2d2a; --card:#272523; --solid:#2a2826;
+  --primary:oklch(0.84 0.05 255); --primary-fg:#14181e; --off:#86837d;
+  --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230); --ok:oklch(0.78 0.12 150); --bad:oklch(0.74 0.15 27); --info:oklch(0.78 0.1 245); --warn:oklch(0.8 0.13 80); --c-meal:oklch(0.78 0.11 70); --c-sight:oklch(0.74 0.09 160); }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme=light]){ color-scheme: dark; --accent:#e2705a; --accent-soft:rgba(226,112,90,.14); --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:#292826; --solid:#2c2b28;
-  --primary:oklch(0.8 0.05 255); --primary-fg:#14181e; --off:#6d6b66;
-  --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230); --ok:oklch(0.72 0.12 150); --bad:oklch(0.7 0.15 27); --info:oklch(0.72 0.1 245); }
+  :root:not([data-theme=light]){ color-scheme: dark; --accent:#ef8a72; --accent-soft:rgba(239,138,114,.16); --bg:#1b1a18; --ink:#f3f1ec; --mute:#bdb9b1; --line:#4a4743; --soft:#2f2d2a; --card:#272523; --solid:#2a2826;
+  --primary:oklch(0.84 0.05 255); --primary-fg:#14181e; --off:#86837d;
+  --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230); --ok:oklch(0.78 0.12 150); --bad:oklch(0.74 0.15 27); --info:oklch(0.78 0.1 245); --warn:oklch(0.8 0.13 80); --c-meal:oklch(0.78 0.11 70); --c-sight:oklch(0.74 0.09 160); }
 }
 *{min-width:0}
 html{background-color:var(--bg);color:var(--ink);min-height:100%}
@@ -83,8 +83,12 @@ button,a{-webkit-tap-highlight-color:transparent}
 }
 :root[data-theme=dark] img:not(.no-dim){filter:brightness(.88) saturate(.95)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) img:not(.no-dim){filter:brightness(.88) saturate(.95)}}
-:root[data-theme=dark] .tone-info,:root[data-theme=dark] .tone-warn{filter:brightness(1.15)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tone-info,:root:not([data-theme=light]) .tone-warn{filter:brightness(1.15)}}
+:root[data-theme=dark] body{-webkit-font-smoothing:antialiased}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body{-webkit-font-smoothing:antialiased}}
+/* 深色：明朝體細筆畫在暗底不易讀，加粗一級 */
+:root[data-theme=dark] .font-serif{-webkit-text-stroke:.25px currentColor}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .font-serif{-webkit-text-stroke:.25px currentColor}}
+.mini-map{pointer-events:none}
 .wordmark{font-family:"Klee One","Shippori Mincho",serif;font-weight:600;color:var(--accent);letter-spacing:.06em}
 
 /* ---------- 時間軸 ---------- */
@@ -99,6 +103,11 @@ button,a{-webkit-tap-highlight-color:transparent}
 .tl-item[data-kind=hotel] .tl-dot{background:var(--k)}
 .tl-skip .tl-dot{border-color:var(--off)}
 @media (min-width:640px){.tl-dot{top:24px}}
+/* 自駕等非大眾運輸：一行 */
+.tl-icon{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);color:var(--k);box-shadow:0 0 0 3px var(--bg)}
+.tl-icon svg{width:14px;height:14px}
+.tl-line .tl-rail{margin-block:-8px}
+.rental-chip{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 25%,transparent)}
 /* 交通：車票 */
 .ticket{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 6px 10px 14px;
   -webkit-mask:radial-gradient(circle 7px at 0 50%,transparent 6.5px,#000 7px) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,transparent 6.5px,#000 7px) right/51% 100% no-repeat;

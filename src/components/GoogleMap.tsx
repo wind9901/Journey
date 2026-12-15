@@ -7,7 +7,7 @@ import { loadMaps } from '@/lib/gmaps'
 export { hasGoogleKey } from '@/lib/gmaps'
 
 /* 低彩度地圖，配合網站的米灰色調 */
-const MAP_LIGHT = [
+export const MAP_LIGHT = [
   { elementType: 'geometry', stylers: [{ color: '#ecebe7' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#6f6e6b' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#f4f3f1' }] },
@@ -20,9 +20,9 @@ const MAP_LIGHT = [
   { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#e4e3dc' }] },
   { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#c9c6bf' }] },
 ]
-const MAP_DARK = [
+export const MAP_DARK = [
   { elementType: 'geometry', stylers: [{ color: '#23221f' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#9c988f' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#c2bdb3' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#1c1b19' }] },
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
   { featureType: 'transit', elementType: 'labels.icon', stylers: [{ saturation: -100 }, { lightness: -20 }] },
