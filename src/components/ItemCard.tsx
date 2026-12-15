@@ -54,7 +54,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
     : row.place ? gSearch(row.place) : gSearchName(opt?.sub || row.name)
 
   return (
-    <article id={`item-${entry.id}`} className={cn('fade-in grid grid-cols-[46px_minmax(0,1fr)] gap-x-2.5 border-b border-line py-4 sm:grid-cols-[64px_minmax(0,1fr)] sm:gap-x-4', row.skipped && 'opacity-60')}>
+    <article id={`item-${entry.id}`} data-kind={row.kind} className={cn('tl-item fade-in grid grid-cols-[44px_18px_minmax(0,1fr)] gap-x-2 py-3.5 sm:grid-cols-[60px_24px_minmax(0,1fr)] sm:gap-x-3', row.skipped && 'tl-skip opacity-60')}>
       <div className="pt-0.5">
         {shifted && <span className="num block font-serif text-base font-semibold text-warn sm:text-lg" title="依前面行程順延的預估時間">{est!.estStart}</span>}
         {open
@@ -75,13 +75,15 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
           </span>
         )}
       </div>
-      <div>
-        <div className="flex items-start gap-1">
+      <div className="tl-rail" aria-hidden><span className="tl-dot" /></div>
+      <div className="relative">
+        {confirmed && <span className="stamp" aria-hidden>確定</span>}
+        <div className={cn('flex items-start gap-1', row.kind === 'transport' && 'ticket')}>
         <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId} className="flex min-w-0 flex-1 items-start justify-between gap-3 text-left">
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-xs text-mute">
               <KindIcon kind={row.kind} icon={opt?.icon} className="size-3.5" />{KIND_SHORT[row.kind]}
-              {confirmed ? <span className="ml-1 inline-flex items-center gap-0.5 font-medium text-ok"><Check className="size-3.5" aria-hidden />已確定</span>
+              {confirmed ? <span className="ml-1 inline-flex items-center gap-0.5 font-medium text-accent"><Check className="size-3.5" aria-hidden />已確定</span>
                 : item && row.options.length > 1 && <span>・{row.options.length} 個方案</span>}
               {!item && <span>・自訂</span>}
             </span>
@@ -90,17 +92,17 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
             {status && <StatusPill className="mt-2" tone={status.tone} label={status.label} />}
             {row.kind === 'transport' && !row.skipped && !entry.fixed && (est?.car || est?.transit) && (
               <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-mute">
-                <span>Google 預估</span>
+                <span className="hidden sm:inline">Google 預估</span>
                 {est.car && <span className={cn('num inline-flex items-center gap-1', est.mode === 'car' && 'font-medium text-ink')}><Car className="size-3.5" aria-hidden />開車 {durText(est.car.durMin)}{est.car.distKm ? `・${est.car.distKm} km` : ''}</span>}
                 {est.transit && <span className={cn('num inline-flex items-center gap-1', est.mode === 'transit' && 'font-medium text-ink')}><TrainFront className="size-3.5" aria-hidden />大眾運輸 {durText(est.transit.durMin)}</span>}
-                {est.updatedAt && <span className="num">・{new Date(est.updatedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })} 更新</span>}
+                {est.updatedAt && <span className="num hidden sm:inline">・{new Date(est.updatedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })} 更新</span>}
               </span>
             )}
             {est?.alert && !row.skipped && <span role="alert" className="mt-2 flex"><StatusPill tone="bad" label={est.alert} wrap /></span>}
             {entry.fixed && !row.skipped && <span className="mt-1.5 block text-xs text-mute">已選班次：{entry.fixed.dep} {entry.fixed.fromStop ?? ''} → {entry.fixed.arr} {entry.fixed.toStop ?? ''}・{entry.fixed.label}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 pt-1">
-            <span className="num text-right text-sm leading-tight">{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
+            <span className={cn('num text-right text-sm leading-tight', row.kind === 'transport' && 'ticket-stub')}>{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
               {entry.actual != null && <span className="block text-xs text-ok">{row.kind === 'hotel' ? '實際' : '自訂'} {money(entry.actual, cur)}{entry.actualPer === 'person' ? '/人' : ''}</span>}</span>
             <ChevronDown className={cn('size-4 text-mute transition-transform', open && 'rotate-180')} aria-hidden />
           </span>
@@ -116,7 +118,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
         )}
 
         {open && (
-          <div id={bodyId} className="mt-4 space-y-4">
+          <div id={bodyId} className="open-body mt-4 space-y-4">
             {canConfirm && (
               <label className={cn('flex w-fit cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm', confirmed ? 'border-ok text-ok' : 'border-line')}>
                 <input type="checkbox" className="size-4 accent-[var(--ok)]" checked={confirmed}

@@ -10,6 +10,7 @@ import { durText, toMin, useDayEstimates, type Leg, type RowEst } from '@/lib/ro
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
 import { useWeather, weatherLabel } from '@/lib/weather'
 import { cn } from '@/lib/utils'
+import { DayCover } from '@/components/DayCover'
 
 const SIZES = [17, 19, 22]
 const KIND = { transport: '交通', hotel: '住宿', meal: '用餐', sight: '景點' } as const
@@ -101,10 +102,7 @@ function Chapter({ trip, day }: { trip: Trip; day: number }) {
   return (
     <section id={`ch-${day}`} data-chapter className="mb-24 scroll-mt-16">
       <header className="mb-10 border-b border-line pb-6">
-        <p className="text-[11px] tracking-[0.3em] text-mute">DAY {day + 1}</p>
-        <h2 className="mt-2 font-serif text-[1.9em] leading-tight">
-          <span className="num">{fmtShort(dt)}</span><span className="ml-3 text-[0.55em] text-mute">{fmtWeek(dt)}</span>
-        </h2>
+        <DayCover trip={trip} day={day} className="mb-4" />
         {(ed.title ?? info.title) && <p className="mt-1 font-serif text-[1.25em]">{ed.title ?? info.title}</p>}
         <p className="mt-3 text-[0.8em] text-mute">
           {[MODE_LABEL[modeOf(trip, day)], w && `${weatherLabel(w.code)} ${w.tmax}°／${w.tmin}°`, info.sunrise && `日出 ${w?.sunrise ?? info.sunrise}`, info.sunset && `日落 ${w?.sunset ?? info.sunset}`, night && `住 ${night}`].filter(Boolean).join('　·　')}
@@ -152,7 +150,7 @@ function Stop({ r, trip, est, now }: { r: Row; trip: Trip; est?: RowEst; now: bo
       </div>
       <div className="reader-text">
         <p className="text-[0.7em] tracking-[0.15em] text-mute">
-          {KIND[r.kind]}{r.entry.confirmed && <span className="ml-2 tracking-normal text-ok">✓ 已確定</span>}{now && <span className="ml-2 tracking-normal text-primary">● 接下來</span>}
+          {KIND[r.kind]}{r.entry.confirmed && <span className="ml-2 tracking-normal text-accent">✓ 已確定</span>}{now && <span className="ml-2 tracking-normal text-accent">● 接下來</span>}
         </p>
         <h3 className="mt-0.5 font-serif text-[1.3em] font-semibold leading-snug">{r.title}</h3>
         {r.name !== r.title && <p className="mt-0.5 text-[0.95em]">{r.name}</p>}

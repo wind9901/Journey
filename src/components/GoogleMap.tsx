@@ -5,6 +5,33 @@ import type { MapProps } from './RouteMap'
 import { loadMaps } from '@/lib/gmaps'
 
 export { hasGoogleKey } from '@/lib/gmaps'
+
+/* 低彩度地圖，配合網站的米灰色調 */
+const MAP_LIGHT = [
+  { elementType: 'geometry', stylers: [{ color: '#ecebe7' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#6f6e6b' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#f4f3f1' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', elementType: 'labels.icon', stylers: [{ saturation: -100 }, { lightness: 20 }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#dcd8cf' }] },
+  { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#c9d6df' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#e4e3dc' }] },
+  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#c9c6bf' }] },
+]
+const MAP_DARK = [
+  { elementType: 'geometry', stylers: [{ color: '#23221f' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#9c988f' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#1c1b19' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', elementType: 'labels.icon', stylers: [{ saturation: -100 }, { lightness: -20 }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#33312d' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#403d38' }] },
+  { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#1a2630' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#272622' }] },
+]
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export function GoogleMap({ trip, activeDay, onPick }: MapProps) {
@@ -18,10 +45,13 @@ export function GoogleMap({ trip, activeDay, onPick }: MapProps) {
     let alive = true
     loadMaps().then(g => {
       if (!alive || !el.current) return
-      if (!map.current) map.current = new g.Map(el.current, { disableDefaultUI: true, zoomControl: true, gestureHandling: 'cooperative' })
+      const dark = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+      if (!map.current) map.current = new g.Map(el.current, { disableDefaultUI: true, zoomControl: true, gestureHandling: 'cooperative', styles: dark ? MAP_DARK : MAP_LIGHT, backgroundColor: dark ? '#22211f' : '#ebe9e4' })
+      else map.current.setOptions({ styles: dark ? MAP_DARK : MAP_LIGHT })
       layers.current.forEach(l => l.setMap(null)); layers.current = []
       const css = getComputedStyle(document.documentElement)
-      const primary = css.getPropertyValue('--primary').trim() || '#3d4b63'
+      const primary = dark ? '#a9bcd8' : '#3d4b63'
+      const accent = css.getPropertyValue('--accent').trim() || '#c8432f'
       routes.forEach((r, i) => {
         const path = r.map(p => ({ lat: p.place.lat, lng: p.place.lon }))
         const active = i === activeDay
@@ -30,7 +60,9 @@ export function GoogleMap({ trip, activeDay, onPick }: MapProps) {
           icons: active ? [] : [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.8, scale: 2 }, offset: '0', repeat: '10px' }] }))
         if (active) r.forEach(p => {
           if (!p.n) return
-          const m = new g.Marker({ map: map.current, position: { lat: p.place.lat, lng: p.place.lon }, label: { text: String(p.n), color: '#fff', fontSize: '11px' }, title: p.place.label })
+          const m = new g.Marker({ map: map.current, position: { lat: p.place.lat, lng: p.place.lon }, title: p.place.label,
+            label: { text: String(p.n), color: '#fff', fontSize: '11px', fontWeight: '700' },
+            icon: { path: g.SymbolPath.CIRCLE, scale: 11, fillColor: accent, fillOpacity: 1, strokeColor: dark ? '#22211f' : '#ffffff', strokeWeight: 2.5 } })
           m.addListener('click', () => p.rowId && onPick(p.rowId, i))
           layers.current.push(m)
         })

@@ -166,8 +166,8 @@ function SvgMap({ trip, activeDay, onPick, compact }: MapProps) {
           return (
             <g key={i} role="button" tabIndex={0} aria-label={`${p.n}. ${allRows.find(r => r.entry.id === p.rowId)?.name ?? p.place.label}`}
               onClick={go} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } }} className="cursor-pointer outline-none [&:focus-visible>circle]:stroke-[3]">
-              <circle cx={x} cy={y} r={11} fill="var(--bg)" stroke="var(--primary)" strokeWidth={1.8} />
-              <text x={x} y={y + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--primary)" className="num">{p.n}</text>
+              <circle cx={x} cy={y} r={11} fill="var(--accent)" stroke="var(--bg)" strokeWidth={2.5} />
+              <text x={x} y={y + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#fff" className="num">{p.n}</text>
             </g>
           )
         })}

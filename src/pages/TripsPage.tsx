@@ -3,7 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Copy, FileUp, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import type { Trip } from '@/lib/types'
 import { useStore, tripFromImport } from '@/lib/store'
-import { costs, dateRange, money, rows } from '@/lib/derive'
+import { costs, dateRange, dayDate, money, rows } from '@/lib/derive'
+import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
+import { kanjiNum } from '@/components/DayCover'
+import type { Place } from '@/lib/types'
 import { parseTripJson } from '@/lib/parse'
 import { Button } from '@/components/ui/button'
 import { Label, Textarea } from '@/components/ui/input'
@@ -23,7 +26,7 @@ export function TripsPage() {
   const [imp, setImp] = useState(false)
   return (
     <>
-    <AppHeader title="我的旅程" sub="たびログ" home={false} right={<>
+    <AppHeader title="我的旅程" brand home={false} right={<>
       <Button variant="outline" onClick={() => setImp(true)} aria-label="匯入行程檔" className="px-3 sm:px-4"><FileUp /><span className="hidden sm:inline">匯入行程檔</span></Button>
       <Button asChild className="px-3 sm:px-4"><Link to="/new"><Plus />新增旅程</Link></Button>
     </>} />
@@ -52,15 +55,20 @@ function TripCard({ trip }: { trip: Trip }) {
   const n = rows(trip).length
   const days = Math.max(trip.meta.days, trip.content.days.length)
   return (
-    <li className="group relative overflow-hidden rounded-lg border border-line bg-card transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.25)]">
-      <Link to={`/trip/${trip.id}`} className="block focus-visible:outline-offset-[-2px]">
-        <div className="aspect-[3/2] overflow-hidden bg-soft">
-          {trip.content.cover && img
-            ? <img src={trip.content.cover} alt="" onError={() => setImg(false)} className="h-full w-full object-cover" />
-            : <HandMap trip={trip} />}
+    <li className="trip-card group relative rounded-lg border border-line bg-card transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-14px_rgba(0,0,0,.35)]">
+      <span className="tape tape-l" aria-hidden /><span className="tape tape-r" aria-hidden />
+      <Link to={`/trip/${trip.id}`} className="block rounded-lg focus-visible:outline-offset-[-2px]">
+        <div className="relative">
+          <div className="aspect-[3/2] overflow-hidden rounded-t-lg bg-soft">
+            {trip.content.cover && img
+              ? <img src={trip.content.cover} alt="" onError={() => setImg(false)} className="h-full w-full object-cover" />
+              : <HandMap trip={trip} />}
+          </div>
+          <Polaroids trip={trip} />
         </div>
         <div className="p-4">
-          <h2 className="pr-10 font-serif text-lg leading-snug sm:text-xl">{trip.meta.name}</h2>
+          <Countdown trip={trip} />
+          <h2 className="pr-10 font-serif text-lg font-bold leading-snug sm:text-xl">{trip.meta.name}</h2>
           <p className="num mt-1 text-sm text-mute">{dateRange(trip.meta.startDate, days)}</p>
           <p className="num mt-3 text-sm">{[`${trip.people} 人`, TRANS[trip.meta.transport], `${n} 個項目`, `每人約 ${money(costs(trip).pp, trip.content.currency)}`].join('・')}</p>
         </div>
@@ -119,5 +127,36 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function Countdown({ trip }: { trip: Trip }) {
+  const start = dayDate(trip.meta.startDate, 0)
+  if (!start) return null
+  const n = Math.max(trip.meta.days, trip.content.days.length)
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const diff = Math.round((start.getTime() - today.getTime()) / 86400000)
+  const label = diff > 0 ? `あと ${diff} 日` : diff > -n ? `旅行中・${kanjiNum(1 - diff)}日目` : 'おかえり'
+  return <p className={`mb-1 font-serif text-sm font-bold tracking-wider ${diff > -n ? 'text-accent' : 'text-mute'}`}>{label}</p>
+}
+
+/** 卡片右下角：前三個景點／餐廳的拍立得照片 */
+function Polaroids({ trip }: { trip: Trip }) {
+  if (!hasGoogleKey) return null
+  const picks = rows(trip).filter(r => !r.skipped && (r.kind === 'sight' || r.kind === 'meal') && (r.place || r.opt)).slice(0, 3)
+  return (
+    <div className="pointer-events-none absolute -bottom-8 right-3 z-[2] flex" aria-hidden>
+      {picks.map((r, i) => <Polaroid key={r.entry.id} q={r.place?.query || r.opt?.sub || r.opt?.name || r.name} near={r.place} i={i} />)}
+    </div>
+  )
+}
+function Polaroid({ q, near, i }: { q: string; near?: Place; i: number }) {
+  const { data } = usePhotos(q, near, true)
+  const url = data?.photos[0]?.url
+  if (!url) return null
+  return (
+    <span className="polaroid -ml-4 first:ml-0" style={{ transform: `rotate(${[-7, 4, -2][i]}deg) translateY(${[2, -4, 0][i]}px)` }}>
+      <img src={url} alt="" className="h-12 w-12 object-cover sm:h-14 sm:w-14" />
+    </span>
   )
 }

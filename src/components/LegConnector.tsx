@@ -9,8 +9,9 @@ export function LegConnector({ leg, late }: { leg: Leg; late?: boolean }) {
   const mode = leg.travel === 'walk' ? 'walking' : leg.travel === 'car' ? 'driving' : 'transit'
   const href = `https://www.google.com/maps/dir/?api=1&origin=${leg.a.lat},${leg.a.lon}&destination=${leg.b.lat},${leg.b.lon}&travelmode=${mode}`
   return (
-    <div className="grid grid-cols-[46px_minmax(0,1fr)] gap-x-2.5 py-1 sm:grid-cols-[64px_minmax(0,1fr)] sm:gap-x-4" aria-label={`移動：${LABEL[leg.travel]}約 ${durText(leg.min)}`}>
-      <span className="flex justify-start"><span className="move-arrow ml-[13px] !h-[18px] sm:ml-[16px]" aria-hidden /></span>
+    <div className="tl-leg grid grid-cols-[44px_18px_minmax(0,1fr)] items-center gap-x-2 py-0.5 sm:grid-cols-[60px_24px_minmax(0,1fr)] sm:gap-x-3" aria-label={`移動：${LABEL[leg.travel]}約 ${durText(leg.min)}`}>
+      <span />
+      <span className="tl-rail" aria-hidden />
       <a href={href} target="_blank" rel="noopener noreferrer"
         className={`inline-flex w-fit items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-xs hover:bg-soft ${late ? 'border-bad text-bad' : 'border-line text-mute'}`}>
         <I className="size-3.5" aria-hidden />

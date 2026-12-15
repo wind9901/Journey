@@ -22,6 +22,7 @@ import { Checklist } from '@/components/Checklist'
 import { ItemCard } from '@/components/ItemCard'
 import { AddItemDialog } from '@/components/AddItemDialog'
 import { LegConnector } from '@/components/LegConnector'
+import { DayCover } from '@/components/DayCover'
 import { AiDialog } from '@/components/AiDialog'
 import { Confirm } from '@/components/Confirm'
 import { cn } from '@/lib/utils'
@@ -157,6 +158,7 @@ function TripView({ trip }: { trip: Trip }) {
             className={cn('shrink-0 border-b-2 px-2.5 pb-2 pt-0.5 text-left transition-colors sm:px-3', i === d ? 'border-ink' : 'border-transparent text-mute hover:text-ink')}>
             <span className="num flex items-center gap-1.5 font-serif text-base leading-tight sm:text-lg">
               {fmtShort(di) || `Day ${i + 1}`}
+              {di && di.toDateString() === new Date().toDateString() && <span className="size-1.5 rounded-full bg-accent" aria-label="今天" />}
               {wi && <span className="flex items-center gap-0.5 font-sans text-[11px] text-mute"><WxIcon code={wi.code} className="size-3.5" />{wi.tmax}°</span>}
             </span>
             <span className="block max-w-[150px] truncate text-[11px] sm:max-w-[180px] sm:text-xs">{[fmtWeek(di), title].filter(Boolean).join('・')}</span>
@@ -202,6 +204,7 @@ function TripView({ trip }: { trip: Trip }) {
         <section id="daypanel" role="tabpanel" aria-labelledby={`tab-${d}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
           key={`day-${d}`} onAnimationEnd={() => setSlide(null)}
           className={cn('touch-pan-y px-4 pb-10 pt-5 sm:px-6 lg:pt-7', slide === 'l' && 'slide-l', slide === 'r' && 'slide-r')}>
+          <DayCover trip={trip} day={d} weather={w ? `${weatherLabel(w.code)} ${w.tmax}°／${w.tmin}°` : undefined} className="mb-3" />
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
             <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
               <label htmlFor="day-title" className="sr-only">當日標題</label>
@@ -253,7 +256,7 @@ function TripView({ trip }: { trip: Trip }) {
               <Button onClick={() => setAiOpen(true)}><Sparkles />交給 AI 規劃</Button>
             </div>
           ) : (
-            <div className="mt-3 border-t border-ink">
+            <div className="timeline mt-4">
               {dayRows.map((r, i) => (
                 <Fragment key={r.entry.id}>
                   {legs[r.entry.id] && <LegConnector leg={legs[r.entry.id]} late={!!est[r.entry.id]?.estStart} />}

@@ -9,12 +9,13 @@
   --c-transport:oklch(0.42 0.04 255); --c-hotel:oklch(0.62 0.07 230);
   --ok:oklch(0.55 0.12 150); --warn:oklch(0.68 0.13 75); --bad:oklch(0.55 0.17 27); --info:oklch(0.55 0.11 245);
   --c-meal:oklch(0.7 0.11 70); --c-sight:oklch(0.6 0.08 160);
+  --accent:#c8432f; --accent-soft:rgba(200,67,47,.1);
 }
-:root[data-theme=dark]{ color-scheme: dark; --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:#292826; --solid:#2c2b28;
+:root[data-theme=dark]{ color-scheme: dark; --accent:#e2705a; --accent-soft:rgba(226,112,90,.14); --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:#292826; --solid:#2c2b28;
   --primary:oklch(0.8 0.05 255); --primary-fg:#14181e; --off:#6d6b66;
   --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230); --ok:oklch(0.72 0.12 150); --bad:oklch(0.7 0.15 27); --info:oklch(0.72 0.1 245); }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme=light]){ color-scheme: dark; --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:#292826; --solid:#2c2b28;
+  :root:not([data-theme=light]){ color-scheme: dark; --accent:#e2705a; --accent-soft:rgba(226,112,90,.14); --bg:#201f1d; --ink:#ebe9e4; --mute:#a09d97; --line:#3a3835; --soft:#2a2927; --card:#292826; --solid:#2c2b28;
   --primary:oklch(0.8 0.05 255); --primary-fg:#14181e; --off:#6d6b66;
   --c-transport:oklch(0.8 0.05 255); --c-hotel:oklch(0.72 0.07 230); --ok:oklch(0.72 0.12 150); --bad:oklch(0.7 0.15 27); --info:oklch(0.72 0.1 245); }
 }
@@ -46,7 +47,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .fade-edges{-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 78%,transparent);mask-composite:intersect}
 .photo-side{-webkit-mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 45%,#000 94%,transparent),linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);mask-composite:intersect}
 #main:focus,#main:focus-visible{outline:none}
-.app-title{font-family:"Noto Serif TC",serif;font-weight:600;line-height:1.45;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:none;color:var(--ink)}
+.app-title{font-family:"Shippori Mincho","Noto Serif TC",serif;font-weight:700;line-height:1.45;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:none;color:var(--ink)}
 .move-arrow{position:relative;display:block;width:2px;height:26px;background:linear-gradient(var(--mute) 0 0) center/2px 100% no-repeat;opacity:.8}
 .move-arrow::after{content:"";position:absolute;left:50%;bottom:-1px;width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateX(-50%) rotate(45deg)}
 @media (prefers-reduced-motion:no-preference){.move-arrow{background:repeating-linear-gradient(var(--mute) 0 4px,transparent 4px 7px) 0 0/2px 14px repeat-y;animation:flow 1.2s linear infinite}@keyframes flow{to{background-position:0 14px}}}
@@ -69,3 +70,56 @@ html.standalone .reader-bar{padding-top:calc(env(safe-area-inset-top) + 22px)}
   .reader-media{grid-column:3;grid-row:1;margin-top:0}
   .reader [data-chapter]>header{max-width:none}
 }
+
+/* ---------- 美化：動態與細節 ---------- */
+button,a{-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:no-preference){
+  .press{transition:transform .12s ease,background-color .15s,color .15s,border-color .15s}
+  .press:active{transform:scale(.97)}
+  .open-body{animation:openb .28s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes openb{from{opacity:0;transform:translateY(-6px)}}
+  input[type=checkbox]:checked{animation:pop .22s cubic-bezier(.2,.8,.3,1.4)}
+  @keyframes pop{0%{transform:scale(.8)}100%{transform:scale(1)}}
+}
+:root[data-theme=dark] img:not(.no-dim){filter:brightness(.88) saturate(.95)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) img:not(.no-dim){filter:brightness(.88) saturate(.95)}}
+:root[data-theme=dark] .tone-info,:root[data-theme=dark] .tone-warn{filter:brightness(1.15)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tone-info,:root:not([data-theme=light]) .tone-warn{filter:brightness(1.15)}}
+.wordmark{font-family:"Klee One","Shippori Mincho",serif;font-weight:600;color:var(--accent);letter-spacing:.06em}
+
+/* ---------- 時間軸 ---------- */
+.tl-item,.tl-leg{--k:var(--c-sight)}
+.tl-item[data-kind=transport]{--k:var(--c-transport)}.tl-item[data-kind=hotel]{--k:var(--c-hotel)}.tl-item[data-kind=meal]{--k:var(--c-meal)}
+.tl-rail{position:relative;justify-self:center;width:2px;align-self:stretch;margin-block:-14px;background:var(--line)}
+.tl-leg .tl-rail{margin-block:-2px;background:repeating-linear-gradient(var(--mute) 0 3px,transparent 3px 7px);opacity:.7}
+.tl-item[data-kind=transport] .tl-rail{background:repeating-linear-gradient(var(--k) 0 6px,transparent 6px 11px);opacity:.85}
+.timeline>.tl-item:first-of-type .tl-rail{background-clip:content-box;padding-top:26px}
+.timeline>.tl-item:last-of-type .tl-rail{height:40px;align-self:start}
+.tl-dot{position:absolute;left:50%;top:22px;width:13px;height:13px;transform:translateX(-50%);border-radius:50%;background:var(--bg);border:3px solid var(--k);box-shadow:0 0 0 3px var(--bg)}
+.tl-item[data-kind=hotel] .tl-dot{background:var(--k)}
+.tl-skip .tl-dot{border-color:var(--off)}
+@media (min-width:640px){.tl-dot{top:24px}}
+/* 交通：車票 */
+.ticket{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 6px 10px 14px;
+  -webkit-mask:radial-gradient(circle 7px at 0 50%,transparent 6.5px,#000 7px) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,transparent 6.5px,#000 7px) right/51% 100% no-repeat;
+  mask:radial-gradient(circle 7px at 0 50%,transparent 6.5px,#000 7px) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,transparent 6.5px,#000 7px) right/51% 100% no-repeat}
+.ticket-stub{border-left:1.5px dashed var(--line);padding-left:10px;margin-left:2px;align-self:stretch}
+/* 已確定印章 */
+.stamp{position:absolute;right:50px;top:30px;z-index:2;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid var(--accent);color:var(--accent);
+  font-family:"Shippori Mincho",serif;font-weight:700;font-size:13px;letter-spacing:.05em;transform:rotate(-14deg);opacity:.85;pointer-events:none;
+  box-shadow:inset 0 0 0 2px var(--bg),inset 0 0 0 3px var(--accent)}
+@media (prefers-reduced-motion:no-preference){.stamp{animation:stamp .35s cubic-bezier(.3,1.6,.5,1) both}@keyframes stamp{from{transform:rotate(-14deg) scale(1.6);opacity:0}}}
+
+/* 每日封面 */
+.day-cover{background:linear-gradient(135deg,var(--soft),var(--card))}
+.cover-img{opacity:.6;-webkit-mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,.6) 45%,#000 100%),linear-gradient(to bottom,#000 55%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,.6) 45%,#000 100%),linear-gradient(to bottom,#000 55%,transparent);mask-composite:intersect}
+.reader-now{box-shadow:inset 3px 0 0 var(--accent)!important}
+
+/* 首頁卡片：紙膠帶與拍立得 */
+.tape{position:absolute;top:-9px;z-index:3;width:74px;height:22px;opacity:.85;pointer-events:none;
+  background:repeating-linear-gradient(45deg,var(--accent-soft) 0 6px,transparent 6px 12px),color-mix(in srgb,var(--accent) 22%,var(--card));
+  box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tape-l{left:14px;transform:rotate(-6deg)}
+.tape-r{right:58px;transform:rotate(5deg);background:repeating-linear-gradient(-45deg,rgba(61,75,98,.1) 0 6px,transparent 6px 12px),color-mix(in srgb,var(--primary) 16%,var(--card))}
+.polaroid{display:block;background:#fff;padding:3px 3px 10px;border-radius:2px;box-shadow:0 3px 10px rgba(0,0,0,.22)}
+:root[data-theme=dark] .polaroid{background:#e9e6df}
