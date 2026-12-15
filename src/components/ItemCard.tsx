@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CalendarDays, Car, Check, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarDays, Car, Check, Minus, SlidersHorizontal, TrainFront, ChevronDown, Plus, EyeOff, Eye, ExternalLink, MapPin, Star, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
@@ -30,6 +30,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   const [del, setDel] = useState(false)
   const [adding, setAdding] = useState(false)
   const [showAlts, setShowAlts] = useState(false)
+  const [adjOpen, setAdjOpen] = useState(false)
   const canConfirm = row.kind === 'hotel' || row.kind === 'transport'
   const confirmed = canConfirm && !!entry.confirmed
   const timeRef = useRef<HTMLInputElement>(null)
@@ -89,6 +90,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
             </span>
             <span className="mt-0.5 block font-serif text-[17px] leading-snug sm:text-[19px]">{row.title}</span>
             <span className="mt-0.5 block text-sm text-mute">{row.name !== row.title ? row.name : opt?.sub ?? ''}{opt?.short && opt.short !== row.name ? `・${opt.short}` : ''}</span>
+            <span className="num mt-0.5 block text-xs text-mute sm:hidden">{money(row.costPP, cur)} /人{entry.actual != null && <span className="ml-1.5 text-ok">{row.kind === 'hotel' ? '實際' : '自訂'} {money(entry.actual, cur)}{entry.actualPer === 'person' ? '/人' : ''}</span>}</span>
             {status && <StatusPill className="mt-2" tone={status.tone} label={status.label} />}
             {row.kind === 'transport' && !row.skipped && !entry.fixed && (est?.car || est?.transit) && (
               <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-mute">
@@ -102,7 +104,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
             {entry.fixed && !row.skipped && <span className="mt-1.5 block text-xs text-mute">已選班次：{entry.fixed.dep} {entry.fixed.fromStop ?? ''} → {entry.fixed.arr} {entry.fixed.toStop ?? ''}・{entry.fixed.label}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 pt-1">
-            <span className={cn('num text-right text-sm leading-tight', row.kind === 'transport' && 'ticket-stub')}>{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
+            <span className={cn('num hidden text-right text-sm leading-tight sm:block', row.kind === 'transport' && 'ticket-stub')}>{money(row.costPP, cur)}<span className="text-xs text-mute"> /人</span>
               {entry.actual != null && <span className="block text-xs text-ok">{row.kind === 'hotel' ? '實際' : '自訂'} {money(entry.actual, cur)}{entry.actualPer === 'person' ? '/人' : ''}</span>}</span>
             <ChevronDown className={cn('size-4 text-mute transition-transform', open && 'rotate-180')} aria-hidden />
           </span>
@@ -162,16 +164,23 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
               onDelete={opt.id.startsWith('u-') ? () => update(t => { const e = entryOf(t, entry.id); e.extra = (e.extra ?? []).filter(x => x.id !== opt.id); for (const k of Object.keys(e.sel) as (keyof typeof e.sel)[]) if (e.sel[k] === opt.id) delete e.sel[k] }) : undefined} />
               : entry.custom && <CustomDetail row={row} trip={trip} />}
 
+            <details className="group/adj rounded-lg border border-line" open={adjOpen} onToggle={e => setAdjOpen((e.target as HTMLDetailsElement).open)}>
+              <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 px-3 text-sm">
+                <SlidersHorizontal className="size-4 text-mute" aria-hidden />調整
+                <span className="truncate text-xs text-mute">{[row.kind !== 'transport' && `停留 ${stayNow} 分`, entry.actual != null && `${row.kind === 'hotel' ? '實際' : '自訂'}費用`, `${fmtShort(dayDate(trip.meta.startDate, entry.day))}`].filter(Boolean).join('・')}</span>
+                <ChevronDown className="ml-auto size-4 text-mute transition-transform group-open/adj:rotate-180" aria-hidden />
+              </summary>
+              <div className="open-body space-y-4 border-t border-line p-3">
             {row.kind !== 'transport' && (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="grid gap-1">
                   <Label htmlFor={`s-${entry.id}`}>停留時間</Label>
                   <div className="flex items-center gap-1.5">
-                    <Button variant="outline" size="sm" className="w-9 px-0" aria-label="停留時間減 15 分" onClick={() => update(t => { const x = entryOf(t, entry.id); x.stay = Math.max(0, (x.stay ?? stayNow) - 15) })}>−</Button>
+                    <Button variant="outline" size="sm" className="w-9 px-0" aria-label="停留時間減 15 分" onClick={() => update(t => { const x = entryOf(t, entry.id); x.stay = Math.max(0, (x.stay ?? stayNow) - 15) })}><Minus /></Button>
                     <Input id={`s-${entry.id}`} type="number" min={0} step={5} inputMode="numeric" className="h-9 w-20 text-center" key={`s${entry.stay ?? ''}`}
                       defaultValue={entry.stay ?? stayNow} onBlur={e => { const n = Math.max(0, Math.round(+e.target.value || 0)); if (n !== (entry.stay ?? stayNow)) update(t => { entryOf(t, entry.id).stay = n }) }} />
                     <span className="text-sm text-mute">分</span>
-                    <Button variant="outline" size="sm" className="w-9 px-0" aria-label="停留時間加 15 分" onClick={() => update(t => { const x = entryOf(t, entry.id); x.stay = (x.stay ?? stayNow) + 15 })}>＋</Button>
+                    <Button variant="outline" size="sm" className="w-9 px-0" aria-label="停留時間加 15 分" onClick={() => update(t => { const x = entryOf(t, entry.id); x.stay = (x.stay ?? stayNow) + 15 })}><Plus /></Button>
                     {entry.stay != null && <Button variant="ghost" size="sm" className="text-mute" onClick={() => update(t => { delete entryOf(t, entry.id).stay })}>預設</Button>}
                   </div>
                 </div>
@@ -206,6 +215,8 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
               </label>
               {entry.custom && <Button variant="danger" size="sm" className="w-9 px-0" aria-label="刪除自訂項目" onClick={() => setDel(true)}><Trash2 /></Button>}
             </div>
+              </div>
+            </details>
             <details className="group/note" open={!!entry.note}>
               <summary className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 text-sm text-mute hover:text-ink">
                 <ChevronDown className="size-4 transition-transform group-open/note:rotate-180" aria-hidden />備註{entry.note ? '' : '（新增）'}

@@ -10,3 +10,6 @@ export function DropdownMenuContent({ className, ...p }: React.ComponentProps<ty
 export function DropdownMenuItem({ className, onSelect, ...p }: React.ComponentProps<typeof M.Item>) {
   return <M.Item onSelect={e => { swallowNextClick(); onSelect?.(e) }} className={cn('flex h-10 cursor-pointer select-none items-center gap-2 rounded-sm px-3 text-sm outline-none data-[highlighted]:bg-soft [&_svg]:size-4', className)} {...p} />
 }
+export function DropdownMenuSeparator({ className, ...p }: React.ComponentProps<typeof M.Separator>) {
+  return <M.Separator className={cn('my-1 h-px bg-line', className)} {...p} />
+}

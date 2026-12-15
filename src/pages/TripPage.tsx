@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { BookOpen, ChevronLeft, ChevronRight, Cloud, Route, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { tripFromImport, useStore } from '@/lib/store'
-import { buildPlan, dateRange, dayCount, dayDate, dayHasModes, dayRoutes, fmtShort, fmtWeek, gDir, modeOf, rows } from '@/lib/derive'
+import { buildPlan, costs, money, dateRange, dayCount, dayDate, dayHasModes, dayRoutes, fmtShort, fmtWeek, gDir, modeOf, rows } from '@/lib/derive'
 import { exportJson, exportKml, fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
 import { toast } from '@/lib/toast'
@@ -13,7 +13,11 @@ import { fromMin, toMin, useDayEstimates } from '@/lib/routes'
 import type { ParsedImport } from '@/lib/parse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useTheme } from '@/lib/theme'
+import { useSync } from '@/lib/sync'
+const THEME_LABEL = { system: '跟隨系統', light: '淺色', dark: '深色' } as const
+const SYNC_LABEL = { off: '未連線', syncing: '同步中', synced: '已同步', 'needs-auth': '需重新連線', error: '失敗' } as const
 import { StatusPill } from '@/components/ui/status'
 import { AppHeader } from '@/components/AppHeader'
 import { RouteMap } from '@/components/RouteMap'
@@ -168,6 +172,25 @@ function TripView({ trip }: { trip: Trip }) {
     </div>
   )
 
+  const [asideOpen, setAsideOpen] = useState(false)
+  const costPP = costs(trip).pp
+  const hiddenChecks = new Set(trip.hiddenChecks ?? [])
+  const checkIds = [...trip.content.checklist.filter(c => !hiddenChecks.has(c.id)).map(c => c.id), ...trip.extraChecks.map(c => c.id)]
+  const checkAll = checkIds.length, checkDone = checkIds.filter(i => trip.checks[i]).length
+  const themeMode = useTheme(x => x.mode)
+  const cycleTheme = () => { const order = ['system', 'light', 'dark'] as const; useTheme.getState().set(order[(order.indexOf(themeMode) + 1) % 3]) }
+  const syncStatus = useSync(x => x.status)
+  const dayButtons = (<>
+    {dayLink && <Button asChild size="sm" variant="outline"><a href={dayLink} target="_blank" rel="noopener noreferrer"><Route />當天路線<span className="sr-only">（Google 地圖，開新分頁）</span></a></Button>}
+    {showMode && (
+      <div role="group" aria-label={`第 ${d + 1} 天交通方式`} className="inline-flex overflow-hidden rounded-md border border-line">
+        {(['car', 'transit'] as Mode[]).map(m => (
+          <button key={m} type="button" aria-pressed={mode === m} onClick={() => update(t => { const a = [...(t.dayModes ?? [])]; while (a.length < n) a.push(t.mode); a[d] = m; t.dayModes = a })}
+            className={cn('press h-9 px-3 text-sm', mode === m ? 'bg-primary text-primary-fg' : 'hover:bg-soft')}>{MODE_LABEL[m]}</button>
+        ))}
+      </div>
+    )}
+  </>)
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -179,16 +202,32 @@ function TripView({ trip }: { trip: Trip }) {
         <DropdownMenuItem onSelect={() => nav(`/print/${trip.id}`)}><FileText />匯出 PDF／列印</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（備份）</DropdownMenuItem>
         {!!trip.content.items.length && <DropdownMenuItem onSelect={() => setRestore(true)}><RotateCcw />還原規劃</DropdownMenuItem>}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={e => { e.preventDefault(); toggleCascade(!cascade) }} role="menuitemcheckbox" aria-checked={cascade}>
+          <span className="grid size-4 place-items-center">{cascade && <Check />}</span>改時間時，後面一起移動
+        </DropdownMenuItem>
+        <DropdownMenuItem className="sm:hidden" onSelect={e => { e.preventDefault(); cycleTheme() }}><SunMoon />主題：{THEME_LABEL[themeMode]}</DropdownMenuItem>
+        {import.meta.env.VITE_ROUTER !== 'memory' && <DropdownMenuItem className="sm:hidden" onSelect={() => { const st = useSync.getState(); if (st.status === 'off' || st.status === 'needs-auth') void st.connect(); else void st.syncNow() }}><Cloud />雲端同步：{SYNC_LABEL[syncStatus]}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   )
 
   return (
     <>
-      <AppHeader title={trip.meta.name} sub={dateRange(trip.meta.startDate, n)} right={<><Button variant="ghost" size="icon" aria-label="閱讀模式" title="閱讀模式" onClick={() => nav(`/read/${trip.id}`)}><BookOpen /></Button>{menu}</>} below={tabs} />
+      <AppHeader compact title={trip.meta.name} sub={dateRange(trip.meta.startDate, n)} right={<><Button variant="ghost" size="icon" aria-label="閱讀模式" title="閱讀模式" onClick={() => nav(`/read/${trip.id}`)}><BookOpen /></Button>{menu}</>} below={tabs} />
       <div className="mx-auto grid max-w-[1320px] lg:grid-cols-[380px_minmax(0,1fr)]">
         {/* 左欄（手機在上）：花費、待預約、地圖 */}
-        <aside className="grid content-start gap-5 border-b border-line px-4 py-5 sm:px-6 lg:border-b-0 lg:border-r lg:py-7">
+        <aside className="border-b border-line px-4 sm:px-6 lg:border-b-0 lg:border-r lg:py-7">
+          <button type="button" onClick={() => setAsideOpen(v => !v)} aria-expanded={asideOpen} aria-controls="aside-body"
+            className="press flex min-h-[52px] w-full items-center gap-3 py-2 text-left text-sm lg:hidden">
+            <span className="num font-serif text-lg font-bold">{money(costPP, trip.content.currency)}</span><span className="text-xs text-mute">/人</span>
+            <span className="text-line" aria-hidden>|</span>
+            <span className="text-mute">待預約 <span className="num text-ink">{checkDone}/{checkAll}</span></span>
+            <span className="text-line" aria-hidden>|</span>
+            <span className="text-mute">地圖</span>
+            <ChevronDown className={cn('ml-auto size-4 text-mute transition-transform', asideOpen && 'rotate-180')} aria-hidden />
+          </button>
+          <div id="aside-body" className={cn('content-start gap-5 pb-5 lg:grid lg:pb-0', asideOpen ? 'open-body grid' : 'hidden')}>
           <CostPanel trip={trip} update={update} />
           <Checklist trip={trip} update={update} />
           <div>
@@ -197,6 +236,7 @@ function TripView({ trip }: { trip: Trip }) {
               <span className="text-mute">第 {d + 1} 天路線・點編號跳到項目</span>
               {dayLink && <a href={dayLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1 text-primary hover:underline">Google 地圖開啟<ExternalLink className="size-3" aria-hidden /><span className="sr-only">（開新分頁）</span></a>}
             </div>
+          </div>
           </div>
         </aside>
 
@@ -212,17 +252,7 @@ function TripView({ trip }: { trip: Trip }) {
                 onBlur={e => { const v = e.target.value.trim(); if (v !== (ed.title ?? info.title)) update(t => { t.dayEdits[d] = { ...t.dayEdits[d], title: v } }) }}
                 className="h-11 border-transparent px-0 font-serif text-xl hover:border-line focus:px-3 sm:text-2xl" />
             </div>
-            <div className="flex items-center gap-1.5 sm:mt-1">
-            {dayLink && <Button asChild size="sm" variant="outline"><a href={dayLink} target="_blank" rel="noopener noreferrer"><Route />當天路線<span className="sr-only">（Google 地圖，開新分頁）</span></a></Button>}
-            {showMode && (
-              <div role="group" aria-label={`第 ${d + 1} 天交通方式`} className="inline-flex overflow-hidden rounded-md border border-line">
-                {(['car', 'transit'] as Mode[]).map(m => (
-                  <button key={m} type="button" aria-pressed={mode === m} onClick={() => update(t => { const a = [...(t.dayModes ?? [])]; while (a.length < n) a.push(t.mode); a[d] = m; t.dayModes = a })}
-                    className={cn('h-9 px-3 text-sm', mode === m ? 'bg-primary text-primary-fg' : 'hover:bg-soft')}>{MODE_LABEL[m]}</button>
-                ))}
-              </div>
-            )}
-            </div>
+            <div className="hidden items-center gap-1.5 sm:mt-1 sm:flex">{dayButtons}</div>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-mute sm:text-sm">
             {dt && <span className="num">{fmtShort(dt)}（{fmtWeek(dt).slice(1)}）</span>}
@@ -239,6 +269,7 @@ function TripView({ trip }: { trip: Trip }) {
                 className="h-8 w-36 border-transparent px-1 text-xs hover:border-line sm:text-sm" />
             </span>
           </div>
+          <div className="mt-2.5 flex items-center gap-1.5 sm:hidden">{dayButtons}</div>
           {etaErr && <p role="status" className="mt-1 text-xs text-warn">{etaErr}</p>}
           {dayRows.some(r => est[r.entry.id]?.estStart && !r.skipped) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md tone-warn px-3 py-2 text-xs sm:text-sm">
@@ -269,12 +300,8 @@ function TripView({ trip }: { trip: Trip }) {
               {!dayRows.length && <p className="py-8 text-sm text-mute">這天沒有項目</p>}
             </div>
           )}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-4">
             <Button variant="outline" onClick={() => setAddOpen(true)}><Plus />新增項目</Button>
-            <label className="inline-flex items-center gap-2 text-sm text-mute">
-              <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={cascade} onChange={e => toggleCascade(e.target.checked)} />
-              改時間時，後面的行程一起移動
-            </label>
           </div>
           <nav aria-label="切換日期" className="mt-8 flex items-center justify-between gap-2 border-t border-line pt-4 text-sm">
             {d > 0 ? <Button variant="ghost" onClick={() => goDay(d - 1, 'r')}><ChevronLeft />{fmtShort(dayDate(trip.meta.startDate, d - 1)) || `Day ${d}`}</Button> : <span />}
