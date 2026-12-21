@@ -642,7 +642,7 @@ npx tsc -b           # 型別檢查
 
 ## 12. iPhone 小工具（道東行程）
 
-另有 [Scriptable 主畫面同步版](../widget/README.md)，需一次性設定 Drive、Apps Script 和手機端。以下 12.1 至 12.5 為原有 Claude 版本。
+另有 [Scriptable 主畫面同步版](../widget/README.md)，從首頁「Widget 設定」或旅程更多動作進入，會自動取得 Drive 與旅程 ID，產生管理、讀取密鑰，複製程式碼與設定，並測試連線與切換旅程。需一次性設定 Drive、Apps Script 和手機端，密鑰僅在設定頁開啟期間保留。以下 12.1 至 12.5 為原有 Claude 版本。
 
 在 iPhone 主畫面與鎖定畫面查看行程的 Claude 小工具（artifact「道東行程」，需 iOS 26.4 以上與最新版 Claude App）。
 

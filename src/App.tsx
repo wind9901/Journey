@@ -1,6 +1,7 @@
 import { createHashRouter, createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
+import { WidgetPage } from '@/pages/WidgetPage'
 import { TripsPage } from '@/pages/TripsPage'
 import { TripFormPage } from '@/pages/TripFormPage'
 import { TripPage } from '@/pages/TripPage'
@@ -51,6 +52,7 @@ function Layout() {
 const routes = [
   { path: '/', element: <Layout />, children: [
     { index: true, element: <TripsPage /> },
+    { path: 'widget', element: <WidgetPage /> },
     { path: 'new', element: <TripFormPage key="new" /> },
     { path: 'edit/:id', element: <TripFormPage key="edit" /> },
     { path: 'trip/:id', element: <TripPage /> },

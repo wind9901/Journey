@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Copy, FileUp, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
+import { Copy, FileUp, MoreHorizontal, Plus, Smartphone, Trash2 } from 'lucide-react'
 import type { Trip } from '@/lib/types'
 import { uid } from '@/lib/utils'
 import { useStore, tripFromImport, validTrip, migrate } from '@/lib/store'
@@ -32,6 +32,7 @@ export function TripsPage() {
       <Button asChild className="px-3 sm:px-4"><Link to="/new"><Plus />新增旅程</Link></Button>
     </>} />
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+      <div className="mb-5 flex justify-end"><Button asChild variant="outline"><Link to="/widget"><Smartphone />Widget 設定</Link></Button></div>
       {sorted.length ? (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {sorted.map(t => <TripCard key={t.id} trip={t} />)}

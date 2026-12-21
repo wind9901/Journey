@@ -4,20 +4,26 @@ const cache = key + '.snapshot'
 if (config.runsInApp) {
   const form = new Alert()
   form.title = 'たびログ・連接行程'
-  form.addTextField('Apps Script /exec 網址')
-  form.addSecureTextField('SECRET')
+  form.message = '從たびログ的 Widget 設定頁複製手機設定，再貼到下方。'
+  form.addSecureTextField('貼上手機設定')
   form.addAction('儲存')
+  form.addAction('預覽目前設定')
   form.addDestructiveAction('清除設定與快取')
   form.addCancelAction('取消')
   const action = await form.presentAlert()
   if (action === 0) {
-    const url = form.textFieldValue(0).trim()
-    const secret = form.textFieldValue(1).trim()
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) || secret.length < 32) throw Error('請確認網址及密鑰')
+    let setup
+    try { setup = JSON.parse(form.textFieldValue(0).trim()) } catch { throw Error('請貼上完整的手機設定') }
+    const { url, secret } = setup || {}
+    if (typeof url !== 'string' || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) ||
+        typeof secret !== 'string' || secret.length < 32) throw Error('請確認設定內容')
     Keychain.set(key, JSON.stringify({ url, secret }))
+    if (Keychain.contains(cache)) Keychain.remove(cache)
   }
-  if (action >= 0 && Keychain.contains(cache)) Keychain.remove(cache)
-  if (action === 1 && Keychain.contains(key)) Keychain.remove(key)
+  if (action === 2) {
+    if (Keychain.contains(key)) Keychain.remove(key)
+    if (Keychain.contains(cache)) Keychain.remove(cache)
+  }
 }
 
 async function refresh() {

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Smartphone, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { tripFromImport, useStore } from '@/lib/store'
@@ -215,6 +215,7 @@ function TripView({ trip }: { trip: Trip }) {
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem onSelect={() => nav(`/read/${trip.id}`)}><BookOpen />閱讀模式</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav(`/widget?trip=${encodeURIComponent(trip.id)}`)}><Smartphone />Widget 設定</DropdownMenuItem>
         <DropdownMenuItem onSelect={goGemini}><Sparkles />用 Gemini 規劃</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給其他 AI／手動貼上</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>
