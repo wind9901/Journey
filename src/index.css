@@ -162,3 +162,6 @@ button,a{-webkit-tap-highlight-color:transparent}
   .journal-banner{padding:18px 18px 142px}
   .rail-print{width:100%;height:157px;mask-image:linear-gradient(transparent,#000 38%)}
 }
+
+.widget-stage{padding:clamp(20px,4vw,36px) 18px 16px;border-radius:16px;background-color:var(--soft);background-image:radial-gradient(color-mix(in srgb,var(--mute) 23%,transparent) .8px,transparent 1px);background-size:12px 12px}
+.widget-sample{margin:auto;max-width:340px;min-height:152px;padding:18px 20px;border-radius:22px;background:var(--card);box-shadow:0 5px 16px #39291114,0 1px 3px #39291114}

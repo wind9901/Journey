@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Copy, FileUp, MoreHorizontal, Plus, Trash2, Archive, Search, MapPin, Users, Route, ArrowRight, BookOpen } from 'lucide-react'
+import { Smartphone, Copy, FileUp, MoreHorizontal, Plus, Trash2, Archive, Search, MapPin, Users, Route, ArrowRight, BookOpen } from 'lucide-react'
 import type { Trip } from '@/lib/types'
 import { uid, cn } from '@/lib/utils'
 import { useStore, tripFromImport, validTrip, migrate } from '@/lib/store'
@@ -77,6 +77,7 @@ export function TripsPage() {
 }
 
 function TripCard({ trip, featured }: { trip: Trip; featured: boolean }) {
+  const nav = useNavigate()
   const { duplicate, remove, memoryOnly, writeError } = useStore()
   const [del, setDel] = useState(false)
   const [img, setImg] = useState(true)
@@ -119,6 +120,7 @@ function TripCard({ trip, featured }: { trip: Trip; featured: boolean }) {
             <Button variant="outline" size="icon" aria-label={`「${trip.meta.name}」選單`} className="bg-bg/90"><MoreHorizontal /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => nav('/widget?trip=' + encodeURIComponent(trip.id))}><Smartphone />iPhone 小工具</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => { duplicate(trip.id); toast('已複製一份') }}><Copy />複製一份</DropdownMenuItem>
             <DropdownMenuItem disabled={writeError || memoryOnly} onSelect={() => setDel(true)} className="text-bad"><Trash2 />刪除</DropdownMenuItem>
           </DropdownMenuContent>

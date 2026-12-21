@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Check, Cloud, Copy, ExternalLink, RefreshCw, Smartphone } from 'lucide-react'
+import { WidgetPicker } from '@/components/WidgetPicker'
 import { AppHeader } from '@/components/AppHeader'
 import { Button } from '@/components/ui/button'
-import { Input, Label, Select } from '@/components/ui/input'
+import { Input, Label } from '@/components/ui/input'
 import { getFileId } from '@/lib/gdrive'
 import { useStore } from '@/lib/store'
 import { useSync } from '@/lib/sync'
@@ -26,8 +27,9 @@ export function WidgetPage() {
   const trips = useStore(s => s.trips)
   const { status, syncNow } = useSync()
   const [params] = useSearchParams()
-  const [selected, setSelected] = useState(params.get('trip') || trips[0]?.id || '')
-  const tripId = trips.some(t => t.id === selected) ? selected : ''
+  const [selected, setSelected] = useState(params.get('trip') || '')
+  const [cloud, setCloud] = useState(false)
+  const tripId = trips.some(t => t.id === selected) ? selected : trips.find(t => t.meta.startDate && t.plan.some(e => !e.skipped))?.id || trips[0]?.id || ''
   const fileId = getFileId() || ''
   const [admin, setAdmin] = useState('')
   const [secret, setSecret] = useState('')
@@ -66,19 +68,17 @@ export function WidgetPage() {
     }
   }
   return <>
-    <AppHeader title="Widget 設定" brand />
-    <div className="mx-auto grid max-w-3xl gap-5 px-4 py-6 sm:px-6 sm:py-10">
-      <div className="grid gap-1">
-        <p className="wordmark text-xs">たびログ・次の目的地</p>
-        <h2 className="font-serif text-2xl font-bold">把下一站放進手機主畫面</h2>
-        <p className="text-sm leading-relaxed text-mute">第一次完成 Google Apps Script 與 Scriptable 設定後，就能在這裡切換旅程。iPhone 會定期讀取已同步的行程。</p>
-      </div>
-      <Section title="1. 選擇旅行">
-        <Label htmlFor="widget-trip">要顯示的旅程</Label>
-        <Select id="widget-trip" value={tripId} disabled={busy || !trips.length} onChange={e => { setSelected(e.target.value); setResult(null) }}>
-          {!tripId && <option value="">{trips.length ? '請選擇旅程' : '尚未建立旅程'}</option>}
-          {trips.map(t => <option value={t.id} key={t.id}>{t.meta.name}</option>)}
-        </Select>
+    <AppHeader title="iPhone 小工具" brand />
+    <div className="mx-auto grid max-w-4xl gap-6 px-4 py-6 sm:px-6 sm:py-10">
+      <WidgetPicker trips={trips} selected={tripId} select={id => { setSelected(id); invalidate() }} />
+      <button className="flex min-h-12 items-center gap-2 border-t border-line pt-4 text-left text-sm text-primary" aria-expanded={cloud}
+        onClick={() => setCloud(!cloud)}>
+        <Cloud className="size-4" />進階設定 · Google Drive 自動更新<span className="ml-auto">{cloud ? '收合' : '展開'}</span>
+      </button>
+      {cloud && <>
+      <Section title="1. 同步上方選擇的旅程">
+        <p className="break-words font-medium">{trips.find(t => t.id === tripId)?.meta.name || '尚未選擇旅程'}</p>
+        <p className="text-sm text-mute">已設定雲端的使用者，可直接到第 4 步切換。若手機正在顯示本機副本，請在 Scriptable 選「使用雲端旅程」。</p>
         <div className="rounded-md bg-soft p-3 text-sm">
           <p className="flex items-center gap-2"><Cloud className="size-4 shrink-0" />{fileId ? '已自動取得 Drive 檔案 ID' : '尚未取得 Drive 檔案 ID'}</p>
           {fileId && <p className="mt-1 break-all text-xs text-mute">{fileId}</p>}
@@ -144,10 +144,11 @@ export function WidgetPage() {
         <p className="text-sm">安裝 Scriptable。在 App 新增腳本，貼上程式碼並命名為たびログ。</p>
         <Button variant="outline" asChild><a href="https://apps.apple.com/jp/app/scriptable/id1405459188" target="_blank" rel="noreferrer"><ExternalLink />取得 Scriptable</a></Button>
         <Button onClick={() => void copy(phoneSource, 'iPhone 程式碼')}><Copy />複製 iPhone 程式碼</Button>
-        <p className="text-sm">執行腳本，將下方複製的手機設定一次貼到 Scriptable 的輸入框，儲存並預覽。</p>
+        <p className="text-sm">執行腳本，選「設定 Google Drive」，貼上手機設定，按「儲存並使用雲端旅程」。</p>
         <Button variant="outline" disabled={!validWidgetUrl(url) || !validWidgetSecret(secret) || busy} onClick={() => void copy(phoneConfig(url, secret), '手機設定')}><Copy />複製手機設定</Button>
         <p className="text-sm">長按 iPhone 主畫面 → 編輯 → 加入小工具 → Scriptable，建議選擇中型。長按小工具編輯並選取たびログ腳本。</p>
       </Section>
+      </>}
     </div>
   </>
 }

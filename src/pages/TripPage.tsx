@@ -215,7 +215,7 @@ function TripView({ trip }: { trip: Trip }) {
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem onSelect={() => nav(`/read/${trip.id}`)}><BookOpen />閱讀模式</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => nav(`/widget?trip=${encodeURIComponent(trip.id)}`)}><Smartphone />Widget 設定</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav(`/widget?trip=${encodeURIComponent(trip.id)}`)}><Smartphone />iPhone 小工具</DropdownMenuItem>
         <DropdownMenuItem onSelect={goGemini}><Sparkles />用 Gemini 規劃</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給其他 AI／手動貼上</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>

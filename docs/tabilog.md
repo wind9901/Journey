@@ -626,9 +626,11 @@ npx tsc -b           # 型別檢查
 
 執行 `npm ci`、`npm test`、`npm run build`。正式建置依 dist 內容生成 sw.js。用 HTTPS 或 localhost 開啟，首次連線需等快取安裝完成。之後可離線重開行程、編輯與匯入備份。地圖、外部字型、遠端照片、天氣與 Google 服務仍需網路。恢復連線時已連接的帳號會嘗試同步，授權過期需重新登入。關閉所有舊分頁後再開啟即可使用已下載的新版本。
 
-## 12. iPhone 小工具（道東行程）
+## 12. iPhone 小工具
 
-另有 [Scriptable 主畫面同步版](../widget/README.md)，從首頁「資料管理 → iPhone 小工具」或旅程更多動作進入，會自動取得 Drive 與旅程 ID，產生管理、讀取密鑰，複製程式碼與設定，並測試連線與切換旅程。需一次性設定 Drive、Apps Script 和手機端，密鑰僅在設定頁開啟期間保留。以下 12.1 至 12.5 為原有 Claude 版本。
+[Scriptable 主畫面小工具](../widget/README.md) 可從旅程卡片或行程頁的「⋯ → iPhone 小工具」開啟。簡易模式用剪貼簿傳送所選旅程或全部可用旅程。點小工具標題可在 Scriptable 切換手機副本，更新內容需重新複製。原 Google Drive 自動更新改放在進階設定。
+
+以下 12.1 至 12.5 為原有 Claude 版本。
 
 在 iPhone 主畫面與鎖定畫面查看行程的 Claude 小工具（artifact「道東行程」，需 iOS 26.4 以上與最新版 Claude App）。
 
