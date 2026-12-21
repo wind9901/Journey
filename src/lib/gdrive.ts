@@ -97,7 +97,13 @@ export async function download(): Promise<unknown | null> {
   const id = await findFile()
   if (!id) return null
   const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)
-  try { return JSON.parse(await r.text()) } catch { return null }
+  const data = JSON.parse(await r.text())
+  if (!data || data.app !== 'trip-notes' || data.v !== 2 || !Array.isArray(data.trips) ||
+      !data.deleted || typeof data.deleted !== 'object' || Array.isArray(data.deleted) ||
+      !Object.values(data.deleted).every(v => typeof v === 'number' && Number.isFinite(v))) {
+    throw new Error('雲端檔案格式不符，已停止同步並保留原檔。')
+  }
+  return data
 }
 
 export async function upload(data: unknown): Promise<string> {

@@ -77,7 +77,7 @@ function TripView({ trip }: { trip: Trip }) {
     const before: string[] = []
     for (let j = idx - 1; j >= 0; j--) {
       const r = dayRows[j]
-      if (r.kind === 'transport' && r.mode === 'transit' && !r.skipped) break
+      if (r.entry.fixed || r.entry.confirmed || (r.kind === 'transport' && r.mode === 'transit' && !r.skipped)) break
       before.push(r.entry.id)
     }
     update(t => { before.forEach(id => {
@@ -160,8 +160,10 @@ function TripView({ trip }: { trip: Trip }) {
     store.add(t); nav(`/trip/${t.id}`); toast(`已另存成「${t.meta.name}」`)
   }
   const onImport = (p: ParsedImport) => { store.setContent(trip.id, p); setDay(0); setOpen({}); toast('已匯入 AI 規劃') }
-  const doExport = async (kind: 'kml' | 'json') => {
-    const r = kind === 'kml'
+  const doExport = async (kind: 'kml' | 'json' | 'backup') => {
+    const r = kind === 'backup'
+      ? await saveFile(fileBase(trip) + '.backup.json', JSON.stringify({ format: 'tabilog-backup', version: 1, trip }), 'application/json')
+      : kind === 'kml'
       ? await saveFile(fileBase(trip) + '.kml', exportKml(trip), 'application/vnd.google-earth.kml+xml')
       : await saveFile(fileBase(trip) + '.json', exportJson(trip), 'application/json')
     toast(r === 'saved' ? (kind === 'kml' ? '已匯出 KML：到 Google 我的地圖 → 建立新地圖 → 匯入' : '已匯出 JSON') : r === 'declined' ? '已取消下載' : '這裡無法下載檔案', r === 'saved' ? 'ok' : 'bad')
@@ -218,7 +220,8 @@ function TripView({ trip }: { trip: Trip }) {
         <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('kml')}><MapIcon />匯出 KML（Google 我的地圖）</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/print/${trip.id}`)}><FileText />匯出 PDF／列印</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（備份）</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（分享）</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => doExport('backup')}><FileJson />完整備份此旅程</DropdownMenuItem>
         {!!trip.content.items.length && <DropdownMenuItem onSelect={() => setRestore(true)}><RotateCcw />還原規劃</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={e => { e.preventDefault(); toggleCascade(!cascade) }} role="menuitemcheckbox" aria-checked={cascade}>
@@ -292,7 +295,7 @@ function TripView({ trip }: { trip: Trip }) {
           {dayRows.some(r => est[r.entry.id]?.estStart && !r.skipped) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md tone-warn px-3 py-2 text-xs sm:text-sm">
               <span className="flex-1">加上移動與停留時間後，有些項目會比原本晚，黃色時間是順延後的預估。</span>
-              <Button size="sm" variant="outline" onClick={() => { update(t => { dayRows.forEach(r => { const x = est[r.entry.id]?.estStart; if (x && !r.skipped) { const e = t.plan.find(p => p.id === r.entry.id); if (e) e.time = x } }) }); toast('已套用順延後的時間') }}>套用到行程</Button>
+              <Button size="sm" variant="outline" onClick={() => { update(t => { dayRows.forEach(r => { const x = est[r.entry.id]?.estStart; if (x && !r.skipped && !r.entry.fixed && !r.entry.confirmed) { const e = t.plan.find(p => p.id === r.entry.id); if (e) e.time = x } }) }); toast('已套用順延後的時間') }}>套用到行程</Button>
             </div>
           )}
           {w && <p className="mt-0.5 text-[11px] text-mute">天氣預報每天更新（Open-Meteo）</p>}

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Copy, FileUp, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import type { Trip } from '@/lib/types'
-import { useStore, tripFromImport } from '@/lib/store'
+import { uid } from '@/lib/utils'
+import { useStore, tripFromImport, validTrip, migrate } from '@/lib/store'
 import { costs, dateRange, dayDate, money, rows } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
 import { kanjiNum } from '@/components/DayCover'
@@ -98,13 +99,30 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const go = (t: string) => {
     setErr('')
     try {
+      let data
+      try { data = JSON.parse(t) } catch { /* AI 回覆可能含 Markdown */ }
+      if (data?.format === 'tabilog-backup') {
+        const source: unknown = data.trip
+        if (data.version !== 1 || !validTrip(source) || !Array.isArray(source.content.checklist) ||
+            !source.content.places || !source.checks || !source.dayEdits ||
+            !source.plan.every(e => e?.sel && (e.custom || source.content.items.some(i => i.id === e.ref))) ||
+            !source.content.items.every(i => Array.isArray(i?.options) && i.options.every(o =>
+              o && (!o.links || (Array.isArray(o.links) && o.links.every(l => /^https?:\/\//i.test(l.url))))))) {
+          throw new Error('旅程備份格式不完整或版本不支援')
+        }
+        const now = Date.now()
+        const restored = migrate({ ...source, id: uid(), createdAt: now, updatedAt: now,
+          meta: { ...source.meta, name: source.meta.name + '（還原）' } })
+        add(restored); onOpenChange(false); setText(''); nav('/trip/' + restored.id); toast('已還原為新旅程')
+        return
+      }
       const trip = tripFromImport(parseTripJson(t))
       add(trip); onOpenChange(false); setText(''); nav(`/trip/${trip.id}`); toast('已匯入')
     } catch (e) { setErr((e as Error).message) }
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="匯入行程檔" description="選擇匯出的 JSON 檔，或直接貼上 AI 回覆的 JSON。">
+      <DialogContent title="匯入行程檔" description="選擇完整備份（還原為副本）、分享 JSON 檔，或直接貼上 AI 回覆的 JSON。">
         {driveImportAvailable() && (
           <div className="grid gap-1.5">
             <span className="text-sm text-mute">Gemini 匯出到雲端硬碟的文件</span>

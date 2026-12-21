@@ -38,6 +38,9 @@ export const useSync = create<S>((set, get) => ({
     running = true; set({ status: 'syncing', error: null })
     try {
       const raw = await download() as { trips?: unknown[]; deleted?: Record<string, number> } | null
+      if (raw && !raw.trips?.every(t => validTrip(t) && Number.isFinite(t.updatedAt))) {
+        throw new Error('雲端旅程資料不完整，已停止同步並保留原檔。')
+      }
       const remote: Data = {
         trips: Array.isArray(raw?.trips) ? (raw!.trips.filter(validTrip) as Trip[]).map(migrate) : [],
         deleted: raw?.deleted && typeof raw.deleted === 'object' ? raw.deleted : {},
