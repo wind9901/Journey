@@ -8,6 +8,7 @@ const server = await createServer({ server: { middlewareMode: true, hmr: { port:
 after(() => server.close())
 const { widgetConfig, phoneConfig, newWidgetSecret, validWidgetUrl, widgetRequest, testPhoneConnection, driveSource, phoneSource } =
   await server.ssrLoadModule('/src/lib/widget.ts')
+const { phonePacket, phoneTrip, nextStop } = await server.ssrLoadModule("/src/lib/widgetTrips.ts")
 const admin = 'a'.repeat(64), secret = 'b'.repeat(64)
 const url = 'https://script.google.com/macros/s/deployment/exec'
 const sample = id => ({
@@ -97,4 +98,123 @@ test('browser connection and switch verify response, use POST only and no creden
 test('phone script and Apps Script source are exactly the bundled copies', () => {
   assert.equal(driveSource, readFileSync('widget/Drive.gs', 'utf8'))
   assert.equal(phoneSource, readFileSync('widget/TabiLog.js', 'utf8'))
+})
+
+const localTrip = (id, time = '09:00') => {
+  const t = sample(id)
+  t.meta.name = '同名旅程'
+  t.meta.startDate = '2099-12-29'
+  t.plan[0].custom.title = '車站 ' + id
+  t.plan[0].custom.place = '車站地址'
+  t.plan[0].time = time
+  t.plan.push({ ...t.plan[0], skipped: true, custom: { title: 'skipped' } })
+  return t
+}
+
+test('phone copies contain only visible itinerary fields and default to a single trip', () => {
+  const one = localTrip('one')
+  const packet = JSON.parse(phonePacket(one))
+  assert.equal(packet.active, 'one')
+  assert.equal(packet.trips.length, 1)
+  assert.deepEqual(packet.trips[0].stops, [{ title: '車站 one', place: '車站地址', day: 0, time: '09:00' }])
+  assert.doesNotMatch(JSON.stringify(packet), /private|actual|skipped|checks|secret|note|500/)
+  assert.equal(JSON.parse(phonePacket(one, [one, localTrip('two')])).trips.length, 2)
+  assert.throws(() => phonePacket({ ...one, plan: [] }))
+  const late = phoneTrip(localTrip('night', '25:10'))
+  assert.equal(nextStop(late, new Date(2099, 11, 30).getTime()).date.getHours(), 1)
+  assert.equal(nextStop(late, new Date(2099, 11, 30, 2).getTime()), undefined)
+})
+
+// Execute the real phone script with Scriptable's UI, file, clipboard and URL APIs stubbed.
+function phone() {
+  let disk, widget, requests = 0
+  const secrets = new Map()
+  async function run({ app = true, packet, actions = [], family = 'medium', input } = {}) {
+    widget = null
+    const labels = []
+    class Stack {
+      children = []
+      addText(value) { labels.push(value); return {} }
+      addSpacer() {}
+      layoutVertically() {}
+      addStack() { const s = new Stack(); this.children.push(s); return s }
+      presentMedium() {}
+    }
+    class Menu {
+      items = []
+      addAction(v) { this.items.push(v) }
+      addDestructiveAction(v) { this.addAction(v) }
+      addCancelAction() {}
+      addSecureTextField() {}
+      textFieldValue() { return input }
+      presentAlert() {
+        const action = actions.shift()
+        if (action === 'cancel') return -1
+        const i = this.items.findIndex(s => s.includes(action))
+        assert.notEqual(i, -1, String(action) + ' missing from ' + this.items)
+        return i
+      }
+      presentSheet() { return this.presentAlert() }
+    }
+    const context = {
+      args: { queryParameters: packet !== undefined ? { action: 'import' } : {} },
+      config: { runsInApp: app, widgetFamily: family },
+      FileManager: { local: () => ({
+        libraryDirectory: () => '/library', joinPath: (dir, file) => dir + '/' + file,
+        fileExists: () => !!disk, readString: () => disk, writeString: (_, v) => { disk = v },
+      }) },
+      Keychain: { contains: k => secrets.has(k), get: k => secrets.get(k), set: (k, v) => secrets.set(k, v), remove: k => secrets.delete(k) },
+      Pasteboard: { pasteString: () => { assert.ok(app); return packet } },
+      URLScheme: { forRunningScript: () => 'scriptable:///picker' },
+      ListWidget: Stack, Alert: Menu, Font: { mediumSystemFont() {} }, Color: class { static dynamic() {} },
+      Request: class {
+        async loadJSON() { requests++; return { name: '雲端旅行', start: '2099-10-01', stops: [] } }
+      },
+      Script: { setWidget: w => { widget = w }, complete() {} },
+    }
+    await vm.runInNewContext('(async () => {\n' + phoneSource + '\n})()', context)
+    return { widget, labels, requests, book: disk ? JSON.parse(disk) : null }
+  }
+  return { run }
+}
+
+test('iPhone chooses among offline copies, updates by ID, preserves selection on cancellation and removes a copy', async () => {
+  const { run } = phone()
+  const one = localTrip('one'), two = localTrip('two')
+  two.meta.startDate = '2099-12-31'
+  const packet = phonePacket(one, [two])
+  const first = await run({ packet, actions: ['加入並顯示'] })
+  assert.equal(first.book.active, 'one')
+  assert.ok(first.labels.includes('車站 one'))
+  assert.equal(first.widget.children[0].url, 'scriptable:///picker')
+  assert.match(first.widget.children[1].url, /^https:\/\/www.google.com\/maps/)
+  await run({ actions: ['2099-12-31'] })
+  const medium = await run({ app: false })
+  assert.ok(medium.labels.includes('車站 two'))
+  assert.equal(medium.requests, 0)
+  const small = await run({ app: false, family: 'small' })
+  assert.equal(small.widget.url, 'scriptable:///picker')
+  assert.equal(small.widget.children[1].url, undefined)
+  assert.equal((await run({ packet, actions: ['cancel'] })).book.active, 'two')
+  assert.equal((await run({ packet: '{}', actions: ['好'] })).book.active, 'two')
+  assert.equal((await run({ actions: ['cancel'] })).book.active, 'two')
+  one.plan[0].custom.title = '新地點'
+  const update = await run({ packet: phonePacket(one), actions: ['加入並顯示'] })
+  assert.equal(update.book.trips.length, 2)
+  assert.ok(update.labels.includes('新地點'))
+  const remove = await run({ actions: ['移除手機副本', '2099-12-29'] })
+  assert.equal(remove.book.active, 'two')
+  assert.equal(remove.book.trips.length, 1)
+})
+
+test('phone keeps cloud credentials separate and can switch back after local import', async () => {
+  const { run } = phone()
+  const cloud = await run({ actions: ['設定 Google Drive', '儲存並使用雲端旅程'], input: phoneConfig(url, secret) })
+  assert.ok(cloud.labels.includes('雲端旅行'))
+  const local = await run({ packet: phonePacket(localTrip('one')), actions: ['加入並顯示'] })
+  assert.ok(!JSON.stringify(local.book).includes(secret))
+  assert.equal(local.requests, 1)
+  const back = await run({ actions: ['使用雲端旅程'] })
+  assert.ok(back.labels.includes('雲端旅行'))
+  assert.equal(back.requests, 2)
 })

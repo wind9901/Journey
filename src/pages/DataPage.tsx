@@ -107,7 +107,7 @@ export function DataPage() {
             </span><ChevronRight />
           </button>
           <div className="data-row"><WifiOff /><span>離線使用<small>{offlineReady ? '已快取程式，可離線開啟本機旅程' : '尚未確認離線快取'}</small></span></div>
-          <Link to="/widget" className="data-row"><Smartphone /><span>iPhone 小工具<small>設定 Scriptable 與顯示旅程</small></span><ChevronRight /></Link>
+          <Link to="/widget" className="data-row"><Smartphone /><span>iPhone 小工具<small>選擇旅程與切換小工具</small></span><ChevronRight /></Link>
         </div>
       </div>
       <section className="paper-panel">
