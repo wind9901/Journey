@@ -7,7 +7,7 @@ function apply(m: ThemeMode) {
   const root = document.documentElement
   if (m === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', m)
   const dark = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-  document.querySelectorAll('meta[name="theme-color"]').forEach(el => el.setAttribute('content', dark ? '#201f1d' : '#eae9e6'))
+  document.querySelectorAll('meta[name="theme-color"]').forEach(el => el.setAttribute('content', dark ? '#201f1d' : '#f3f1eb'))
 }
 export const useTheme = create<{ mode: ThemeMode; set: (m: ThemeMode) => void }>(set => ({
   mode: read(),

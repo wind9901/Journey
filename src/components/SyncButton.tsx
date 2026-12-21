@@ -7,7 +7,7 @@ import { useSync } from '@/lib/sync'
 import { envClientId, FILE_NAME, fileUrl, getClientId, setClientId } from '@/lib/gdrive'
 import { cn } from '@/lib/utils'
 
-const LABEL = { off: '未同步', syncing: '同步中', synced: '已同步', 'needs-auth': '需要重新連線', error: '同步失敗' } as const
+const LABEL = { off: '未同步', pending: '等待同步', syncing: '同步中', synced: '已同步', 'needs-auth': '需要重新連線', error: '同步失敗' } as const
 
 export function SyncButton() {
   const { status } = useSync()
@@ -25,7 +25,7 @@ export function SyncButton() {
   )
 }
 
-function SyncDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function SyncDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { status, lastSync, error, connect, disconnect, syncNow } = useSync()
   const [cid, setCid] = useState(getClientId())
   const [editing, setEditing] = useState(!getClientId())
@@ -45,7 +45,7 @@ function SyncDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
             <div className="flex flex-wrap gap-2">
               {status === 'off' && <Button onClick={connect}><Cloud />連線 Google Drive</Button>}
               {status === 'needs-auth' && <Button onClick={connect}><Cloud />重新連線</Button>}
-              {(status === 'synced' || status === 'error') && <Button onClick={() => syncNow()}><RefreshCw />立即同步</Button>}
+              {(status === 'synced' || status === 'pending' || status === 'error') && <Button onClick={() => syncNow()}><RefreshCw />立即同步</Button>}
               {url && status !== 'off' && <Button variant="outline" asChild><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink />在雲端硬碟開啟</a></Button>}
               {status !== 'off' && <Button variant="ghost" className="text-mute" onClick={disconnect}>中斷連線</Button>}
             </div>

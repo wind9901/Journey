@@ -120,7 +120,7 @@ export function costs(trip: Trip) {
   const by: Record<Kind, number> = { transport: 0, hotel: 0, meal: 0, sight: 0 }
   for (const r of rows(trip)) by[r.kind] += r.costPP
   const pp = Object.values(by).reduce((a, b) => a + b, 0)
-  return { by, pp: Math.round(pp), total: Math.round(pp) * trip.people }
+  return { by, pp: Math.round(pp), total: Math.round(pp * trip.people) }
 }
 
 /* ---------- 路線 ---------- */

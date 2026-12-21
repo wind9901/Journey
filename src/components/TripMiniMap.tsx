@@ -1,3 +1,4 @@
+import { useOnline } from '@/lib/network'
 /* 首頁卡片的路線總覽：Google 地圖底圖（與每日行程地圖同一套淡雅樣式），畫出整趟路線與每晚住宿地。
    沒有金鑰或載入失敗時改用手繪示意圖。捲到畫面內才載入。 */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,6 +12,7 @@ import { HandMap } from './HandMap'
 const isDark = () => document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
 
 export function TripMiniMap({ trip }: { trip: Trip }) {
+  const online = useOnline()
   const el = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -21,10 +23,10 @@ export function TripMiniMap({ trip }: { trip: Trip }) {
     const n = el.current; if (!n) return
     const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setVisible(true); io.disconnect() } }, { rootMargin: '200px' })
     io.observe(n); return () => io.disconnect()
-  }, [])
+  }, [online, routes])
 
   useEffect(() => {
-    if (!visible || !hasGoogleKey || pts.length < 1) return
+    if (!online || !visible || !hasGoogleKey || pts.length < 1) return
     let alive = true
     loadMaps().then(g => {
       if (!alive || !el.current) return
@@ -48,8 +50,8 @@ export function TripMiniMap({ trip }: { trip: Trip }) {
       else { const b = new g.LatLngBounds(); path.forEach(p => b.extend(p)); map.fitBounds(b, { top: 28, bottom: 40, left: 24, right: 24 }) }
     }).catch(() => alive && setFailed(true))
     return () => { alive = false }
-  }, [visible, routes]) // eslint-disable-line
+  }, [online, visible, routes]) // eslint-disable-line
 
-  if (!hasGoogleKey || failed || pts.length < 1) return <HandMap trip={trip} />
+  if (!online || !hasGoogleKey || failed || pts.length < 1) return <HandMap trip={trip} />
   return <div ref={el} className="mini-map h-full w-full" role="img" aria-label={`${trip.meta.name} 路線地圖`} />
 }

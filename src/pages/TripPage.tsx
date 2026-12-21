@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react'
+import { Archive, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Smartphone, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { tripFromImport, useStore } from '@/lib/store'
@@ -9,7 +9,7 @@ import { exportJson, exportKml, fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
 import { toast } from '@/lib/toast'
 import { useWeather, weatherLabel } from '@/lib/weather'
-import { fromMin, toMin, useDayEstimates } from '@/lib/routes'
+import { fromMin, stopsCascade, toMin, useDayEstimates } from '@/lib/routes'
 import type { ParsedImport } from '@/lib/parse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useTheme } from '@/lib/theme'
 import { useSync } from '@/lib/sync'
 const THEME_LABEL = { system: '跟隨系統', light: '淺色', dark: '深色' } as const
-const SYNC_LABEL = { off: '未連線', syncing: '同步中', synced: '已同步', 'needs-auth': '需重新連線', error: '失敗' } as const
+const SYNC_LABEL = { off: '未連線', pending: '等待同步', syncing: '同步中', synced: '已同步', 'needs-auth': '需重新連線', error: '失敗' } as const
 import { StatusPill } from '@/components/ui/status'
 import { AppHeader } from '@/components/AppHeader'
 import { RouteMap } from '@/components/RouteMap'
@@ -77,7 +77,7 @@ function TripView({ trip }: { trip: Trip }) {
     const before: string[] = []
     for (let j = idx - 1; j >= 0; j--) {
       const r = dayRows[j]
-      if (r.kind === 'transport' && r.mode === 'transit' && !r.skipped) break
+      if (stopsCascade(r)) break
       before.push(r.entry.id)
     }
     update(t => { before.forEach(id => {
@@ -160,8 +160,10 @@ function TripView({ trip }: { trip: Trip }) {
     store.add(t); nav(`/trip/${t.id}`); toast(`已另存成「${t.meta.name}」`)
   }
   const onImport = (p: ParsedImport) => { store.setContent(trip.id, p); setDay(0); setOpen({}); toast('已匯入 AI 規劃') }
-  const doExport = async (kind: 'kml' | 'json') => {
-    const r = kind === 'kml'
+  const doExport = async (kind: 'kml' | 'json' | 'backup') => {
+    const r = kind === 'backup'
+      ? await saveFile(fileBase(trip) + '.backup.json', JSON.stringify({ format: 'tabilog-backup', version: 1, trip }), 'application/json')
+      : kind === 'kml'
       ? await saveFile(fileBase(trip) + '.kml', exportKml(trip), 'application/vnd.google-earth.kml+xml')
       : await saveFile(fileBase(trip) + '.json', exportJson(trip), 'application/json')
     toast(r === 'saved' ? (kind === 'kml' ? '已匯出 KML：到 Google 我的地圖 → 建立新地圖 → 匯入' : '已匯出 JSON') : r === 'declined' ? '已取消下載' : '這裡無法下載檔案', r === 'saved' ? 'ok' : 'bad')
@@ -213,12 +215,15 @@ function TripView({ trip }: { trip: Trip }) {
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多動作"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem onSelect={() => nav(`/read/${trip.id}`)}><BookOpen />閱讀模式</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav(`/widget?trip=${encodeURIComponent(trip.id)}`)}><Smartphone />Widget 設定</DropdownMenuItem>
         <DropdownMenuItem onSelect={goGemini}><Sparkles />用 Gemini 規劃</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setAiOpen(true)}><Sparkles />交給其他 AI／手動貼上</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/edit/${trip.id}`)}><Pencil />修改需求</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('kml')}><MapIcon />匯出 KML（Google 我的地圖）</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => nav(`/print/${trip.id}`)}><FileText />匯出 PDF／列印</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（備份）</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（分享）</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => doExport('backup')}><FileJson />完整備份此旅程</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav('/data?trip=' + encodeURIComponent(trip.id))}><Archive />版本紀錄與資料管理</DropdownMenuItem>
         {!!trip.content.items.length && <DropdownMenuItem onSelect={() => setRestore(true)}><RotateCcw />還原規劃</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={e => { e.preventDefault(); toggleCascade(!cascade) }} role="menuitemcheckbox" aria-checked={cascade}>
@@ -292,7 +297,7 @@ function TripView({ trip }: { trip: Trip }) {
           {dayRows.some(r => est[r.entry.id]?.estStart && !r.skipped) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md tone-warn px-3 py-2 text-xs sm:text-sm">
               <span className="flex-1">加上移動與停留時間後，有些項目會比原本晚，黃色時間是順延後的預估。</span>
-              <Button size="sm" variant="outline" onClick={() => { update(t => { dayRows.forEach(r => { const x = est[r.entry.id]?.estStart; if (x && !r.skipped) { const e = t.plan.find(p => p.id === r.entry.id); if (e) e.time = x } }) }); toast('已套用順延後的時間') }}>套用到行程</Button>
+              <Button size="sm" variant="outline" onClick={() => { update(t => { dayRows.forEach(r => { const x = est[r.entry.id]?.estStart; if (x && !r.skipped && !r.entry.fixed && !r.entry.confirmed) { const e = t.plan.find(p => p.id === r.entry.id); if (e) e.time = x } }) }); toast('已套用順延後的時間') }}>套用到行程</Button>
             </div>
           )}
           {w && <p className="mt-0.5 text-[11px] text-mute">天氣預報每天更新（Open-Meteo）</p>}
@@ -341,7 +346,7 @@ function TripView({ trip }: { trip: Trip }) {
       <GeminiBar trip={trip} onImport={importGemini} onOpenDialog={() => setAiOpen(true)} />
       <AddItemDialog open={addOpen} onOpenChange={setAddOpen} day={d} update={update} onAdded={id => { setOpen(o => ({ ...o, [id]: true })); setScrollTo(id) }} />
       <Confirm open={restore} onOpenChange={setRestore} title="還原成 AI 規劃的版本？" body="你選的方案、自訂方案、改過的時間、實際費用、略過、備註與自訂項目都會清掉。" confirmLabel="還原" danger
-        onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }); setOpen({}); toast('已還原') }} />
+        onConfirm={() => { store.update(trip.id, t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }, 'reset'); setOpen({}); toast('已還原') }} />
     </>
   )
 }

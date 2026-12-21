@@ -4,7 +4,7 @@ import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
 import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, isLineTransport, money, placeOf, rentalShop, selKey, type Row } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
-import { durText, fromMin, STAY, toMin, useDepartures, type Departure, type RowEst } from '@/lib/routes'
+import { durText, fromMin, stopsCascade, STAY, toMin, useDepartures, type Departure, type RowEst } from '@/lib/routes'
 import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
@@ -38,12 +38,14 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   const setTime = (v: string) => {
     const delta = toMin(v) - toMin(row.time)
     if (!delta) return
+    const stop = after.findIndex(stopsCascade)
+    const movable = stop < 0 ? after : after.slice(0, stop)
     update(t => {
       const me = entryOf(t, entry.id); me.time = v
       if (me.fixed && me.fixed.dep !== v) delete me.fixed
-      if (cascade) after.forEach(r => { const e = t.plan.find(x => x.id === r.entry.id); if (e) e.time = fromMin(Math.min(23 * 60 + 59, Math.max(0, toMin(r.time) + delta))) })
+      if (cascade) movable.forEach(r => { const e = t.plan.find(x => x.id === r.entry.id); if (e) e.time = fromMin(Math.min(23 * 60 + 59, Math.max(0, toMin(r.time) + delta))) })
     })
-    if (cascade && after.length) toast(`後面 ${after.length} 個項目一起${delta > 0 ? '延後' : '提前'} ${Math.abs(delta)} 分`)
+    if (cascade && movable.length) toast(`後面 ${movable.length} 個項目一起${delta > 0 ? '延後' : '提前'} ${Math.abs(delta)} 分`)
   }
   const shifted = !!est?.estStart && !row.skipped
   const status = row.skipped ? { label: '略過', tone: 'off' as const } : opt?.status
@@ -194,7 +196,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
                       const mine = o.id.startsWith('u-')
                       return (
                         <Button key={o.id} size="sm" variant={o.id === opt?.id ? 'default' : 'outline'} aria-pressed={o.id === opt?.id}
-                          onClick={() => update(t => { const e = entryOf(t, entry.id); e.sel[selKey(item, row.mode)] = o.id; delete e.time })}>
+                          onClick={() => update(t => { const e = entryOf(t, entry.id); e.sel[selKey(item, row.mode)] = o.id; delete e.time; delete e.fixed; delete e.confirmed })}>
                           <span className="text-xs opacity-75">{mine ? '自訂' : i === 0 ? '主方案' : `備案 ${i}`}</span>{o.short || o.name}
                         </Button>
                       )
@@ -205,7 +207,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
               </div>
             )}
             {item && adding && <CustomOptionForm onCancel={() => setAdding(false)} onSave={o => {
-              update(t => { const e = entryOf(t, entry.id); e.extra = [...(e.extra ?? []), o]; e.sel[selKey(item, row.mode)] = o.id; delete e.time })
+              update(t => { const e = entryOf(t, entry.id); e.extra = [...(e.extra ?? []), o]; e.sel[selKey(item, row.mode)] = o.id; delete e.time; delete e.fixed; delete e.confirmed })
               setAdding(false)
             }} />}
 
