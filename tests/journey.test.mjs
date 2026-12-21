@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,13 +11,15 @@ globalThis.localStorage = {
   setItem: (k, v) => storage.set(k, v),
   removeItem: k => storage.delete(k),
 }
-const server = await createServer({ server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true } })
+const server = await createServer({ server: { middlewareMode: true, hmr: { port: 0 }, ws: false }, optimizeDeps: { noDiscovery: true } })
 after(() => server.close())
 const lib = name => server.ssrLoadModule('/src/lib/' + name + '.ts')
-const { useStore, validTrip } = await lib('store')
-const { merge, useSync } = await lib('sync')
+const { useStore, validTrip, ready } = await lib('store')
+await ready
+const { merge, useSync, displaced } = await lib('sync')
 const { costs, rows } = await lib('derive')
 const { schedule } = await lib('routes')
+const { library, Library, pendingCount } = await lib('library')
 const trip = useStore.getState().trips[0]
 
 test('sample round trip and malformed backup options', () => {
@@ -69,7 +72,7 @@ test('Drive refetches changed versions, saves recovery and refuses invalid data'
   assert.equal(writes, 1)
   remote.trips = [{ ...trip, updatedAt: 100 }]
   await sync()
-  assert.equal(JSON.parse(storage.get('trip-notes-recovery'))[0].updatedAt, 1)
+  assert.equal((await library.revisions.toArray())[0].trip.updatedAt, 1)
   remote.trips = [null]
   await sync()
   assert.equal(useSync.getState().status, 'error')
@@ -100,4 +103,90 @@ test('worker handles offline hash navigation and ignores Google requests', async
   }
   assert.equal(await load(scope + '?start=1#/trip/sample-doto'), scope + 'index.html')
   assert.equal(load('https://www.googleapis.com/drive/v3/files'), undefined)
+})
+
+test('full backup keeps plan edits and checks and rejects mixed or unsupported data', async () => {
+  const { exportLibrary, parseBackup } = await lib('backup')
+  const source = JSON.parse(JSON.stringify(trip))
+  source.plan[0].note = '保留備註'
+  source.checks.test = true
+  source.plan[1].fixed = { dep: '09:10', arr: '09:30', label: 'Express' }
+  const data = exportLibrary([source])
+  assert.deepEqual(parseBackup(data), [source])
+  assert.deepEqual(parseBackup(JSON.stringify({ format: 'tabilog-backup', version: 1, trip: source })), [source])
+  assert.deepEqual(parseBackup(JSON.stringify({ app: 'trip-notes', v: 2, trips: [source] })), [source])
+  const raw = JSON.parse(data)
+  assert.throws(() => parseBackup(JSON.stringify({ ...raw, version: 2 })))
+  for (const bad of [source, null, { ...source, id: 'bad', extraChecks: undefined },
+    { ...source, id: 'bad', content: { ...source.content, days: [null] } }]) {
+    assert.throws(() => parseBackup(JSON.stringify({ ...raw, trips: [source, bad] })))
+  }
+})
+
+test('migration is transactional, idempotent and rejects stale writes', async t => {
+  const db = new Library('test-migration')
+  t.after(() => db.delete())
+  const before = { trips: [trip], deleted: { old: 42 } }
+  await assert.rejects(db.initialize(() => ({ ...before, trips: [trip, trip] })))
+  assert.equal(await db.info.count(), 0)
+  assert.equal(await db.trips.count(), 0)
+  const { index } = await db.initialize(() => before)
+  const after = { trips: [{ ...trip, updatedAt: 7 }], deleted: before.deleted }
+  const generation = await db.save(index.generation, before, after, 'edit')
+  await assert.rejects(db.save(index.generation, before, before, 'edit'), /其他分頁/)
+  await assert.rejects(db.save(generation, after, { trips: [null], deleted: {} }, 'edit'))
+  db.close()
+  await db.open()
+  const stored = await db.initialize(() => assert.fail('legacy was replayed'))
+  assert.deepEqual(stored.trips, after.trips)
+  assert.equal(stored.index.deleted.old, 42)
+  assert.equal(pendingCount(after, stored.index.baseline), 2)
+  assert.equal(await db.acknowledge(index.generation, before, 9), false)
+  assert.equal(await db.acknowledge(generation, after, 10), true)
+  assert.equal(pendingCount(after, (await db.info.get('library')).baseline), 0)
+})
+
+test('version retention, edit grouping and 30 day trash expiry are independent', async t => {
+  const db = new Library('test-history')
+  t.after(() => db.delete())
+  const before = { trips: [trip], deleted: {} }
+  const after = { trips: [], deleted: { [trip.id]: 11 } }
+  await db.initialize(() => before)
+  await db.archive(trip, 'edit')
+  await db.archive(trip, 'edit')
+  assert.equal(await db.revisions.count(), 1)
+  for (let i = 0; i < 21; i++) await db.snapshot({ ...trip, updatedAt: i + 1 }, 'manual')
+  await db.save(1, before, after, 'trash')
+  await db.archive(trip, 'trash', Date.now() - 31 * 86400000)
+  const { trips } = await db.initialize(() => assert.fail())
+  assert.deepEqual(trips, [])
+  const list = await db.revisions.toArray()
+  assert.equal(list.length, 21)
+  assert.equal(list[0].trip.updatedAt, 2)
+  assert.equal(list.at(-1).reason, 'trash')
+  assert.deepEqual(list.at(-1).trip, trip)
+})
+
+test('concurrent and equal-time Drive edits are recoverable, unchanged baseline is ignored', () => {
+  const a = { trips: [{ ...trip, updatedAt: 200 }], deleted: {} }
+  const b = { trips: [{ ...trip, updatedAt: 100, people: 10 }], deleted: {} }
+  assert.deepEqual(displaced(b, merge(a, b), { [trip.id]: 100 }), [])
+  assert.deepEqual(displaced(b, merge(a, b), { [trip.id]: 50 }), b.trips)
+  b.trips[0].updatedAt = 200
+  assert.deepEqual(displaced(b, merge(a, b), {}), b.trips)
+})
+
+test('after a menu selection only synthetic replay is suppressed', async () => {
+  const { swallowNextClick } = await lib('ghost')
+  const doc = globalThis.document = new EventTarget()
+  const click = detail => doc.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail }))
+  try {
+    swallowNextClick()
+    assert.equal(click(1), false)
+    swallowNextClick()
+    doc.dispatchEvent(new Event('pointerdown'))
+    assert.equal(click(1), true)
+    swallowNextClick()
+    assert.equal(click(0), true)
+  } finally { delete globalThis.document }
 })

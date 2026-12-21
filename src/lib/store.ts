@@ -1,5 +1,7 @@
 import { create } from 'zustand'
-import type { Option, Mode, Trip, TripContent, TripMeta } from './types'
+import { library, versions, type Data, type Reason } from './library'
+import { validTrips, validDeleted, validTrip, metaSchema } from './schema'
+import type { Mode, Trip, TripContent, TripMeta } from './types'
 import { buildPlan } from './derive'
 import { parseTripJson, type ParsedImport } from './parse'
 import { SAMPLE } from './sample'
@@ -25,6 +27,7 @@ function fixMeta(m: Partial<TripMeta> | undefined, fallbackName: string, days: n
   mm.days = Math.max(1, Math.min(30, Math.round(+mm.days || days)))
   if (!Array.isArray(mm.interests)) mm.interests = []
   if (!['car', 'transit', 'both'].includes(mm.transport)) mm.transport = 'car'
+  if (!metaSchema.safeParse(mm).success) throw Error('旅程基本資料格式有誤')
   return mm
 }
 
@@ -54,52 +57,28 @@ export function migrate(t: Trip): Trip {
 
 function sampleTrip(): Trip { const t = tripFromImport(parseTripJson(JSON.stringify(SAMPLE))); t.id = 'sample-doto'; t.createdAt = t.updatedAt = 1; return t }
 
-const record = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
-const validOption = (o: Option) => !!o && typeof o.id === 'string' && typeof o.name === 'string'
-  && (o.links == null || (Array.isArray(o.links) && o.links.every(l => typeof l?.url === 'string' && /^https?:\/\//i.test(l.url))))
-
-export function validTrip(t: unknown): t is Trip {
-  const x = t as Trip
-  return !!x && typeof x.id === 'string' && !!x.meta && typeof x.meta.name === 'string' && !!x.content && Array.isArray(x.content.items)
-    && Array.isArray(x.content.days) && record(x.content.places)
-    && Array.isArray(x.content.checklist) && Array.isArray(x.meta.interests)
-    && typeof x.meta.startDate === 'string' && Number.isInteger(x.meta.days) && x.meta.days > 0 && x.meta.days <= 30
-    && x.content.checklist.every(c => typeof c?.label === 'string')
-    && x.extraChecks.every(c => typeof c?.label === 'string')
-    && Object.values(x.content.places).every(p => Number.isFinite(p?.lat) && Number.isFinite(p?.lon))
-    && x.content.days.every(d => Array.isArray(d?.tips))
-    && x.content.items.every(i => typeof i?.id === 'string' && typeof i.time === 'string'
-      && Array.isArray(i.options) && i.options.every(validOption))
-    && Array.isArray(x.plan) && (x.mode === 'car' || x.mode === 'transit')
-    && Number.isFinite(x.people) && x.people > 0 && record(x.checks) && Array.isArray(x.extraChecks) && record(x.dayEdits)
-    && Number.isSafeInteger(x.updatedAt) && x.updatedAt >= 0
-    && x.plan.every(e => record(e?.sel) && (e.time == null || typeof e.time === 'string') && Number.isInteger(e.day) && e.day >= 0 && e.day < 30
-      && (e.extra == null || (Array.isArray(e.extra) && e.extra.every(validOption)))
-      && (e.custom ? typeof e.custom.title === 'string' : x.content.items.some(i => i.id === e.ref)))
+export { validTrip } from './schema'
+const MARKER = 'trip-notes-indexed'
+function loadLegacy(): Data {
+  if (localStorage.getItem(MARKER)) throw Error('無法找到已遷移的資料庫，已暫停同步。')
+  const raw = localStorage.getItem(KEY)
+  if (raw === null) return { trips: [sampleTrip()], deleted: {} }
+  const j = JSON.parse(raw)
+  if (j?.v !== 2 || !validTrips(j.trips) || !validDeleted(j.deleted ?? {}))
+    throw Error('舊資料格式異常，已停止遷移並保留原始資料。')
+  return { trips: j.trips.map(migrate), deleted: j.deleted ?? {} }
 }
 
-interface Loaded { trips: Trip[]; deleted: Record<string, number>; memoryOnly: boolean; warning: string | null }
-function load(): Loaded {
-  let raw: string | null = null
-  try { raw = localStorage.getItem(KEY) } catch { return { trips: [sampleTrip()], deleted: {}, memoryOnly: true, warning: '這個瀏覽器無法使用本機儲存，資料只在這次開啟期間有效。' } }
-  if (raw == null) return { trips: [sampleTrip()], deleted: {}, memoryOnly: false, warning: null }
-  try {
-    const j = JSON.parse(raw)
-    if (!j || j.v !== 2 || !Array.isArray(j.trips)) throw new Error()
-    const ok = (j.trips.filter(validTrip) as Trip[]).map(migrate)
-    const deleted = j.deleted ?? {}
-    if (!record(deleted) || !Object.values(deleted).every(v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0)) throw new Error()
-    if (ok.length !== j.trips.length) return { trips: ok, deleted, memoryOnly: true, warning: `有 ${j.trips.length - ok.length} 筆旅程資料格式不正確，已略過。目前在記憶體中運作，不會覆寫原資料。` }
-    return { trips: ok, deleted, memoryOnly: false, warning: null }
-  } catch {
-    return { trips: [], deleted: {}, memoryOnly: true, warning: '儲存的資料無法讀取。目前在記憶體中運作，不會覆寫原資料。' }
-  }
-}
-
-interface State extends Loaded {
+interface State extends Data {
+  memoryOnly: boolean
+  warning: string | null
   writeError: boolean
+  saving: boolean
+  baseline: Record<string, number>
+  syncedAt: number | null
   add: (t: Trip) => string
-  update: (id: string, fn: (t: Trip) => void) => void
+  restore: (trips: Trip[]) => void
+  update: (id: string, fn: (t: Trip) => void, reason?: Reason) => void
   remove: (id: string) => void
   duplicate: (id: string) => string | undefined
   setContent: (id: string, p: ParsedImport) => void
@@ -107,37 +86,60 @@ interface State extends Loaded {
   dismissWarning: () => void
 }
 
+let generation = 0
+let queue = Promise.resolve()
+export async function flush() {
+  let current
+  do { current = queue; await current } while (queue !== current)
+  const s = useStore.getState()
+  if (s.memoryOnly || s.writeError) throw Error('本機尚未安全儲存，已暫停同步。')
+}
+
+export async function checkGeneration() {
+  const current = await library.info.get('library')
+  if (!current || current.generation !== generation) throw Error('其他分頁已更新旅程，請重新整理後再同步。')
+}
+
+export async function acknowledge(data: Data, time: number) {
+  if (useStore.getState().trips !== data.trips || useStore.getState().deleted !== data.deleted) return false
+  if (!await library.acknowledge(generation, data, time)) return false
+  useStore.setState({ baseline: versions(data), syncedAt: time })
+  return useStore.getState().trips === data.trips
+}
+
 export const useStore = create<State>((set, get) => {
-  const init = load()
-  const persist = (trips: Trip[], deleted: Record<string, number>) => {
-    if (get()?.memoryOnly ?? init.memoryOnly) return
-    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, trips, deleted })); if (get().writeError) set({ writeError: false }) }
-    catch { set({ writeError: true }) }
+  const commit = (trips: Trip[], deleted = get().deleted, reason: Reason = 'edit') => {
+    const before = get()
+    const after = { trips, deleted }
+    if (before.memoryOnly || before.writeError) { set(after); return }
+    set({ ...after, saving: true })
+    queue = queue.then(async () => {
+      if (get().writeError) return
+      generation = await library.save(generation, before, after, reason)
+      if (get().trips === trips) set({ saving: false })
+    }).catch(e => set({ writeError: true, saving: false, warning: e.message }))
   }
-  // Persist generated sample IDs only on first use, never replay stale state on a timer.
-  if (!init.memoryOnly) {
-    try {
-      if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, JSON.stringify({ v: 2, trips: init.trips, deleted: {} }))
-    } catch { init.warning = '無法儲存初始旅程，請確認可用空間。' }
-  }
-  const commit = (trips: Trip[], deleted = get().deleted) => { set({ trips, deleted }); persist(trips, deleted) }
-
-
-  try {
-    window.addEventListener('storage', e => {
-      if (e.key !== KEY || get().memoryOnly) return
-      const l = load()
-      if (!l.memoryOnly) set({ trips: l.trips, deleted: l.deleted })
-    })
-  } catch { /* ignore */ }
 
   return {
-    ...init,
+    trips: [], deleted: {}, baseline: {}, syncedAt: null, warning: null, memoryOnly: false, saving: false,
     writeError: false,
     add: t => { commit([t, ...get().trips]); return t.id },
-    update: (id, fn) => commit(get().trips.map(t => { if (t.id !== id) return t; const c = deepClone(t); fn(c); c.updatedAt = Math.max(Date.now(), t.updatedAt + 1); return c })),
+    restore: trips => {
+      if (!validTrips(trips)) throw Error('備份資料格式錯誤')
+      const now = Date.now()
+      const copies = trips.map(t => migrate({ ...deepClone(t), id: uid(), createdAt: now, updatedAt: now,
+        meta: { ...t.meta, name: t.meta.name.replace(/（還原）$/, '') + '（還原）' } }))
+      commit([...copies, ...get().trips])
+    },
+    update: (id, fn, reason) => commit(get().trips.map(t => {
+      if (t.id !== id) return t
+      const c = deepClone(t)
+      fn(c)
+      c.updatedAt = Math.max(Date.now(), t.updatedAt + 1)
+      return c
+    }), get().deleted, reason),
     remove: id => commit(get().trips.filter(t => t.id !== id), { ...get().deleted, [id]: Math.max(Date.now(), get().trips.find(t => t.id === id)?.updatedAt ?? 0, get().deleted[id] ?? 0) }),
-    replaceAll: (trips, deleted) => commit(trips, deleted),
+    replaceAll: (trips, deleted) => commit(trips, deleted, 'sync'),
     duplicate: id => {
       const t = get().trips.find(x => x.id === id); if (!t) return
       const c = deepClone(t)
@@ -169,7 +171,42 @@ export const useStore = create<State>((set, get) => {
       if (p.title && !t.meta.name) t.meta.name = p.title
       if (t.meta.transport !== 'both') t.mode = t.meta.transport
       t.dayModes = initDayModes(t.meta, p.content.days.length, t.mode, t.dayModes)
-    }),
+    }, 'import'),
     dismissWarning: () => set({ warning: null }),
   }
 })
+
+// Mount React and start Drive only after the first transaction commits.
+async function hydrate() {
+  const { index, trips } = await library.initialize(loadLegacy)
+  const current = useStore.getState()
+  if (current.saving || current.writeError || index.generation < generation) return
+  generation = index.generation
+  useStore.setState({ trips: trips.map(migrate), deleted: index.deleted, baseline: index.baseline, syncedAt: index.lastSync })
+  try { localStorage.setItem(MARKER, '1') } catch { /* IndexedDB remains authoritative */ }
+}
+
+export const ready = hydrate().catch(e => {
+  let trips: Trip[] = []
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (Array.isArray(raw?.trips)) {
+      const unique = new Map<string, Trip>()
+      for (const t of raw.trips) if (validTrip(t)) unique.set(t.id, migrate(t))
+      trips = [...unique.values()]
+    }
+  } catch { /* keep damaged data intact */ }
+  useStore.setState({ memoryOnly: true, trips, warning: '無法開啟旅程庫，僅顯示可讀取的舊資料。修改不會保存或同步。' + e.message })
+})
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', async () => {
+    await ready
+    const s = useStore.getState()
+    if (s.memoryOnly || s.writeError || s.saving) return
+    try {
+      const index = await library.info.get('library')
+      if (index && index.generation !== generation) await hydrate()
+    } catch { useStore.setState({ warning: '無法檢查其他分頁的更新，請重新整理。' }) }
+  })
+}

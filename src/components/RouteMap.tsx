@@ -1,3 +1,4 @@
+import { useOnline } from '@/lib/network'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Place, Trip } from '@/lib/types'
 import { dayFocus, dayRoutes, km, rows, type RoutePoint } from '@/lib/derive'
@@ -7,7 +8,7 @@ import { hasGoogleKey } from '@/lib/gmaps'
 export interface MapProps { trip: Trip; activeDay: number; onPick: (rowId: string, day: number) => void; compact?: boolean }
 
 export function RouteMap(props: MapProps) {
-  if (hasGoogleKey && !props.compact) return <GoogleMap {...props} />
+  if (useOnline() && hasGoogleKey && !props.compact) return <GoogleMap {...props} />
   return <SvgMap {...props} />
 }
 
