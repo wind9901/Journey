@@ -9,7 +9,7 @@ import { exportJson, exportKml, fileBase } from '@/lib/exporter'
 import { saveFile } from '@/lib/platform'
 import { toast } from '@/lib/toast'
 import { useWeather, weatherLabel } from '@/lib/weather'
-import { fromMin, toMin, useDayEstimates } from '@/lib/routes'
+import { fromMin, stopsCascade, toMin, useDayEstimates } from '@/lib/routes'
 import type { ParsedImport } from '@/lib/parse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -77,7 +77,7 @@ function TripView({ trip }: { trip: Trip }) {
     const before: string[] = []
     for (let j = idx - 1; j >= 0; j--) {
       const r = dayRows[j]
-      if (r.entry.fixed || r.entry.confirmed || (r.kind === 'transport' && r.mode === 'transit' && !r.skipped)) break
+      if (stopsCascade(r)) break
       before.push(r.entry.id)
     }
     update(t => { before.forEach(id => {

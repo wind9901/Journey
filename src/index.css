@@ -132,3 +132,9 @@ button,a{-webkit-tap-highlight-color:transparent}
 .tape-r{right:58px;transform:rotate(5deg);background:repeating-linear-gradient(-45deg,rgba(61,75,98,.1) 0 6px,transparent 6px 12px),color-mix(in srgb,var(--primary) 16%,var(--card))}
 .polaroid{display:block;background:#fff;padding:3px 3px 10px;border-radius:2px;box-shadow:0 3px 10px rgba(0,0,0,.22)}
 :root[data-theme=dark] .polaroid{background:#e9e6df}
+
+@media (max-width: 640px) {
+  [role=dialog] { max-height: 90dvh; overscroll-behavior: contain; }
+  input:not([type=checkbox]), textarea, select { font-size: 16px; }
+  footer { padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)) !important; }
+}

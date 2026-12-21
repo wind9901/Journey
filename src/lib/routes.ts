@@ -29,6 +29,7 @@ export function fetchEta(a: Place, b: Place, mode: Travel, dep: Date): Promise<E
   if (!hasGoogleKey) return Promise.resolve(null)
   const k = keyOf(a, b, mode, dep)
   const c = cached(k, dep); if (c) return Promise.resolve(c)
+  if (navigator.onLine === false) return Promise.resolve(null)
   if (mem.has(k)) return mem.get(k)!
   const p = (async () => {
     const maps = await loadMaps()
@@ -135,7 +136,7 @@ export function useDayEstimates(trip: Trip, day: number): { est: Record<string, 
 
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 60000); return () => clearInterval(t) }, [])
 
-  const jobs = dayRows.filter(r => r.kind === 'transport' && !r.skipped && r.item?.from && r.item?.to)
+  const jobs = dayRows.filter(r => r.kind === 'transport' && !r.skipped && !r.entry.fixed && r.item?.from && r.item?.to)
   const legDefs = useMemo(() => dayLegs(trip, dayRows), [trip, dayRows])
   const sig = jobs.map(r => `${r.entry.id}@${r.time}`).join('|')
   const legSig = legDefs.map(l => `${l.fromId}>${l.toId}:${l.travel}`).join('|')
@@ -177,7 +178,11 @@ export function useDayEstimates(trip: Trip, day: number): { est: Record<string, 
   return { est, legs, error }
 }
 
-function modeFor(r: Row): Mode { return r.opt?.mode ?? r.mode }
+function modeFor(r: Row): Mode { return r.entry.fixed ? 'transit' : r.opt?.mode ?? r.mode }
+
+export function stopsCascade(r: Row): boolean {
+  return !!r.entry.fixed || !!r.entry.confirmed || (r.kind === 'transport' && modeFor(r) === 'transit' && !r.skipped)
+}
 
 /** 依預估把當天時間往後順延：
  *  每一項的預估開始＝max(原本時間, 前一項預估結束＋移動時間)
@@ -271,15 +276,26 @@ function parseTransit(r: any): Departure | null {
 }
 
 /** 查計畫時間前後的班次（前 90 分到後 120 分），回傳依出發時間排序、去重的清單 */
+const pendingDepartures = new Map<string, Promise<Departure[] | null>>()
+
 export async function fetchDepartures(a: Place, b: Place, around: Date): Promise<Departure[] | null> {
   if (!hasGoogleKey) return null
   const k = `${DPREFIX}${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}@${Math.round(around.getTime() / 600000)}`
   try { const c = JSON.parse(localStorage.getItem(k) ?? 'null'); if (c && Date.now() - c.at < 12 * 3600000) return c.list } catch { /* ignore */ }
-  const maps = await loadMaps()
-  const { Route } = await maps.importLibrary('routes')
+  if (navigator.onLine === false) return null
+  const pending = pendingDepartures.get(k)
+  if (pending) return pending
+  const request = queryDepartures(a, b, around, k).finally(() => pendingDepartures.delete(k))
+  pendingDepartures.set(k, request)
+  return request
+}
+
+async function queryDepartures(a: Place, b: Place, around: Date, k: string) {
   const now = Date.now()
   const times = [-90, -45, 0, 45, 120].map(m => new Date(around.getTime() + m * 60000)).filter(d => d.getTime() > now)
   if (!times.length) return []
+  const maps = await loadMaps()
+  const { Route } = await maps.importLibrary('routes')
   const res = await Promise.allSettled(times.map(t => Route.computeRoutes({
     origin: { lat: a.lat, lng: a.lon }, destination: { lat: b.lat, lng: b.lon }, travelMode: 'TRANSIT',
     departureTime: t, computeAlternativeRoutes: true, fields: ['durationMillis', 'legs'],

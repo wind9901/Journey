@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Mode, Trip, TripContent, TripMeta } from './types'
+import type { Option, Mode, Trip, TripContent, TripMeta } from './types'
 import { buildPlan } from './derive'
 import { parseTripJson, type ParsedImport } from './parse'
 import { SAMPLE } from './sample'
@@ -54,11 +54,28 @@ export function migrate(t: Trip): Trip {
 
 function sampleTrip(): Trip { const t = tripFromImport(parseTripJson(JSON.stringify(SAMPLE))); t.id = 'sample-doto'; t.createdAt = t.updatedAt = 1; return t }
 
+const record = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
+const validOption = (o: Option) => !!o && typeof o.id === 'string' && typeof o.name === 'string'
+  && (o.links == null || (Array.isArray(o.links) && o.links.every(l => typeof l?.url === 'string' && /^https?:\/\//i.test(l.url))))
+
 export function validTrip(t: unknown): t is Trip {
   const x = t as Trip
   return !!x && typeof x.id === 'string' && !!x.meta && typeof x.meta.name === 'string' && !!x.content && Array.isArray(x.content.items)
-    && Array.isArray(x.content.days) && typeof x.content.places === 'object' && Array.isArray(x.plan) && (x.mode === 'car' || x.mode === 'transit')
-    && typeof x.people === 'number' && typeof x.checks === 'object' && Array.isArray(x.extraChecks) && typeof x.dayEdits === 'object'
+    && Array.isArray(x.content.days) && record(x.content.places)
+    && Array.isArray(x.content.checklist) && Array.isArray(x.meta.interests)
+    && typeof x.meta.startDate === 'string' && Number.isInteger(x.meta.days) && x.meta.days > 0 && x.meta.days <= 30
+    && x.content.checklist.every(c => typeof c?.label === 'string')
+    && x.extraChecks.every(c => typeof c?.label === 'string')
+    && Object.values(x.content.places).every(p => Number.isFinite(p?.lat) && Number.isFinite(p?.lon))
+    && x.content.days.every(d => Array.isArray(d?.tips))
+    && x.content.items.every(i => typeof i?.id === 'string' && typeof i.time === 'string'
+      && Array.isArray(i.options) && i.options.every(validOption))
+    && Array.isArray(x.plan) && (x.mode === 'car' || x.mode === 'transit')
+    && Number.isFinite(x.people) && x.people > 0 && record(x.checks) && Array.isArray(x.extraChecks) && record(x.dayEdits)
+    && Number.isSafeInteger(x.updatedAt) && x.updatedAt >= 0
+    && x.plan.every(e => record(e?.sel) && (e.time == null || typeof e.time === 'string') && Number.isInteger(e.day) && e.day >= 0 && e.day < 30
+      && (e.extra == null || (Array.isArray(e.extra) && e.extra.every(validOption)))
+      && (e.custom ? typeof e.custom.title === 'string' : x.content.items.some(i => i.id === e.ref)))
 }
 
 interface Loaded { trips: Trip[]; deleted: Record<string, number>; memoryOnly: boolean; warning: string | null }
@@ -70,7 +87,8 @@ function load(): Loaded {
     const j = JSON.parse(raw)
     if (!j || j.v !== 2 || !Array.isArray(j.trips)) throw new Error()
     const ok = (j.trips.filter(validTrip) as Trip[]).map(migrate)
-    const deleted = j.deleted && typeof j.deleted === 'object' ? j.deleted as Record<string, number> : {}
+    const deleted = j.deleted ?? {}
+    if (!record(deleted) || !Object.values(deleted).every(v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0)) throw new Error()
     if (ok.length !== j.trips.length) return { trips: ok, deleted, memoryOnly: true, warning: `有 ${j.trips.length - ok.length} 筆旅程資料格式不正確，已略過。目前在記憶體中運作，不會覆寫原資料。` }
     return { trips: ok, deleted, memoryOnly: false, warning: null }
   } catch {
@@ -96,8 +114,14 @@ export const useStore = create<State>((set, get) => {
     try { localStorage.setItem(KEY, JSON.stringify({ v: 2, trips, deleted })); if (get().writeError) set({ writeError: false }) }
     catch { set({ writeError: true }) }
   }
+  // Persist generated sample IDs only on first use, never replay stale state on a timer.
+  if (!init.memoryOnly) {
+    try {
+      if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, JSON.stringify({ v: 2, trips: init.trips, deleted: {} }))
+    } catch { init.warning = '無法儲存初始旅程，請確認可用空間。' }
+  }
   const commit = (trips: Trip[], deleted = get().deleted) => { set({ trips, deleted }); persist(trips, deleted) }
-  if (!init.memoryOnly) setTimeout(() => persist(init.trips, init.deleted), 0)
+
 
   try {
     window.addEventListener('storage', e => {
@@ -111,8 +135,8 @@ export const useStore = create<State>((set, get) => {
     ...init,
     writeError: false,
     add: t => { commit([t, ...get().trips]); return t.id },
-    update: (id, fn) => commit(get().trips.map(t => { if (t.id !== id) return t; const c = deepClone(t); fn(c); c.updatedAt = Date.now(); return c })),
-    remove: id => commit(get().trips.filter(t => t.id !== id), { ...get().deleted, [id]: Date.now() }),
+    update: (id, fn) => commit(get().trips.map(t => { if (t.id !== id) return t; const c = deepClone(t); fn(c); c.updatedAt = Math.max(Date.now(), t.updatedAt + 1); return c })),
+    remove: id => commit(get().trips.filter(t => t.id !== id), { ...get().deleted, [id]: Math.max(Date.now(), get().trips.find(t => t.id === id)?.updatedAt ?? 0, get().deleted[id] ?? 0) }),
     replaceAll: (trips, deleted) => commit(trips, deleted),
     duplicate: id => {
       const t = get().trips.find(x => x.id === id); if (!t) return

@@ -34,6 +34,7 @@ function cached(q: string): PlacePhotos | null {
 export function fetchPhotos(query: string, near?: { lat: number; lon: number }): Promise<PlacePhotos | null> {
   if (!hasGoogleKey || !query) return Promise.resolve(null)
   const c = cached(query); if (c) return Promise.resolve(c)
+  if (navigator.onLine === false) return Promise.resolve(null)
   if (mem.has(query)) return mem.get(query)!
   lastError = ''
   const p = (async () => {

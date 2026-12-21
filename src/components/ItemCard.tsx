@@ -4,7 +4,7 @@ import type { Option, Trip } from '@/lib/types'
 import { KIND_SHORT } from '@/lib/types'
 import { dayDate, fmtShort, gDir, gPhotos, gSearch, gSearchName, isLineTransport, money, placeOf, rentalShop, selKey, type Row } from '@/lib/derive'
 import { hasGoogleKey, usePhotos } from '@/lib/gmaps'
-import { durText, fromMin, STAY, toMin, useDepartures, type Departure, type RowEst } from '@/lib/routes'
+import { durText, fromMin, stopsCascade, STAY, toMin, useDepartures, type Departure, type RowEst } from '@/lib/routes'
 import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select, Textarea } from '@/components/ui/input'
@@ -38,7 +38,7 @@ export function ItemCard({ row, trip, prev, next, nDays, open, onToggle, update,
   const setTime = (v: string) => {
     const delta = toMin(v) - toMin(row.time)
     if (!delta) return
-    const stop = after.findIndex(r => r.entry.fixed || r.entry.confirmed || (r.kind === 'transport' && r.mode === 'transit' && !r.skipped))
+    const stop = after.findIndex(stopsCascade)
     const movable = stop < 0 ? after : after.slice(0, stop)
     update(t => {
       const me = entryOf(t, entry.id); me.time = v

@@ -91,6 +91,13 @@ function TripCard({ trip }: { trip: Trip }) {
   )
 }
 
+function recoveryTrips(): Trip[] {
+  try {
+    const data = JSON.parse(localStorage.getItem('trip-notes-recovery') ?? '[]')
+    return Array.isArray(data) ? data.filter(validTrip) : []
+  } catch { return [] }
+}
+
 function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
@@ -103,11 +110,7 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
       try { data = JSON.parse(t) } catch { /* AI 回覆可能含 Markdown */ }
       if (data?.format === 'tabilog-backup') {
         const source: unknown = data.trip
-        if (data.version !== 1 || !validTrip(source) || !Array.isArray(source.content.checklist) ||
-            !source.content.places || !source.checks || !source.dayEdits ||
-            !source.plan.every(e => e?.sel && (e.custom || source.content.items.some(i => i.id === e.ref))) ||
-            !source.content.items.every(i => Array.isArray(i?.options) && i.options.every(o =>
-              o && (!o.links || (Array.isArray(o.links) && o.links.every(l => /^https?:\/\//i.test(l.url))))))) {
+        if (data.version !== 1 || !validTrip(source)) {
           throw new Error('旅程備份格式不完整或版本不支援')
         }
         const now = Date.now()
@@ -123,6 +126,12 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="匯入行程檔" description="選擇完整備份（還原為副本）、分享 JSON 檔，或直接貼上 AI 回覆的 JSON。">
+        {open && recoveryTrips().map(trip => (
+          <Button key={trip.id} variant="outline" className="min-w-0 justify-start"
+            onClick={() => go(JSON.stringify({ format: 'tabilog-backup', version: 1, trip }))}>
+            <span className="truncate">還原上次同步前的副本・{trip.meta.name}</span>
+          </Button>
+        ))}
         {driveImportAvailable() && (
           <div className="grid gap-1.5">
             <span className="text-sm text-mute">Gemini 匯出到雲端硬碟的文件</span>

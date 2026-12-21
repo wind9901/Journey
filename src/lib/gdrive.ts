@@ -72,43 +72,47 @@ export function signOut() {
 async function api(path: string, init: RequestInit = {}): Promise<Response> {
   const t = savedToken()
   if (!t) throw new AuthError('需要重新登入 Google')
-  const r = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${t.token}` } })
-  if (r.status === 401 || r.status === 403) { ls.set(LS_TOKEN, null); throw new AuthError('Google 授權已過期，請重新連線') }
+  const r = await fetch(path, { cache: 'no-store', ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${t.token}` } })
+  if (r.status === 401) { if (currentToken() === t.token) ls.set(LS_TOKEN, null); throw new AuthError('Google 授權已過期，請重新連線') }
   if (!r.ok) throw new Error(`Google Drive 錯誤（${r.status}）`)
   return r
 }
 
-async function findFile(): Promise<string | null> {
-  const cached = getFileId()
-  if (cached) {
-    try {
-      const r = await api(`https://www.googleapis.com/drive/v3/files/${cached}?fields=id,trashed`)
-      const j = await r.json(); if (!j.trashed) return cached
-    } catch (e) { if (e instanceof AuthError) throw e }
-  }
+async function findFile(): Promise<{ id: string; version: string } | null> {
   const q = encodeURIComponent(`name='${FILE_NAME}' and trashed=false`)
-  const r = await api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&orderBy=modifiedTime desc&fields=files(id)`)
-  const id = (await r.json()).files?.[0]?.id ?? null
-  if (id) ls.set(LS_FILE, id)
-  return id
+  const r = await api(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=nextPageToken,incompleteSearch,files(id,version)`)
+  const { files, incompleteSearch, nextPageToken } = await r.json()
+  if (incompleteSearch || nextPageToken || !Array.isArray(files) || files.length > 1)
+    throw new Error('無法確認唯一的 Drive 同步檔，請檢查是否有同名檔案。')
+  const file = files[0]
+  if (file && (!file.id || !file.version)) throw new Error('無法確認 Drive 檔案版本')
+  if (getFileId() && getFileId() !== file?.id) throw new Error('Drive 同步檔已變更或移除，請確認帳號與檔案後重新連線。')
+  return file ?? null
 }
 
-export async function download(): Promise<unknown | null> {
-  const id = await findFile()
-  if (!id) return null
+export class DriveChanged extends Error {}
+
+export async function download(token: string) {
+  const file = await findFile()
+  if (!file) return { file, data: null }
+  const { id } = file
   const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)
   const data = JSON.parse(await r.text())
   if (!data || data.app !== 'trip-notes' || data.v !== 2 || !Array.isArray(data.trips) ||
       !data.deleted || typeof data.deleted !== 'object' || Array.isArray(data.deleted) ||
-      !Object.values(data.deleted).every(v => typeof v === 'number' && Number.isFinite(v))) {
+      !Object.values(data.deleted).every(v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0)) {
     throw new Error('雲端檔案格式不符，已停止同步並保留原檔。')
   }
-  return data
+  if (token === currentToken()) ls.set(LS_FILE, id)
+  return { file, data: data as { trips: unknown[]; deleted: Record<string, number> } }
 }
 
-export async function upload(data: unknown): Promise<string> {
+export async function upload(data: unknown, snapshot: Awaited<ReturnType<typeof findFile>>, token: string): Promise<string> {
   const body = JSON.stringify(data)
-  let id = await findFile()
+  const file = await findFile()
+  if (file?.id !== snapshot?.id || file?.version !== snapshot?.version || token !== currentToken())
+    throw new DriveChanged('同步期間雲端版本變更，請重試。')
+  let id = file?.id
   if (id) {
     await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })
     return id
@@ -120,7 +124,7 @@ export async function upload(data: unknown): Promise<string> {
     method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart,
   })
   id = (await r.json()).id as string
-  ls.set(LS_FILE, id)
+  if (token === currentToken()) ls.set(LS_FILE, id)
   return id
 }
 
