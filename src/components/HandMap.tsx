@@ -1,4 +1,5 @@
 /* 首頁卡片用的手繪風行程總覽：把地點分成幾個區域（約 25 km 內算同一區），畫成手繪圈圈，依行程順序用手繪箭頭連起來。 */
+import { Flag, MountainSnow, Waves, Trees, MapPin } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Place, Trip } from '@/lib/types'
 import { dayRoutes, km } from '@/lib/derive'
@@ -87,7 +88,7 @@ export function HandMap({ trip }: { trip: Trip }) {
     const f = d > 0.5 ? Math.pow(d, -0.45) : 1
     return [x * f, y * f]
   })
-  const pad = 44
+  const pad = Math.min(60, W * .16)
   const xs = raw.map(p => p[0]), ys = raw.map(p => p[1])
   const spanX = Math.max(1e-3, Math.max(...xs) - Math.min(...xs)), spanY = Math.max(1e-3, Math.max(...ys) - Math.min(...ys))
   let sx = (W - pad * 2) / spanX, sy = (H - pad * 2) / spanY
@@ -100,9 +101,9 @@ export function HandMap({ trip }: { trip: Trip }) {
       if (d < need) { const m = (need - d) / 2, ux = dx / d, uy = dy / d; P[i][0] -= ux * m; P[i][1] -= uy * m; P[j][0] += ux * m; P[j][1] += uy * m }
     }
     P.forEach((p, i) => {
-      p[0] = Math.min(W - R[i] - 8, Math.max(R[i] + 8, p[0])); p[1] = Math.min(H - R[i] - 8, Math.max(R[i] + 26, p[1]))
+      p[0] = Math.min(W - R[i] - 16, Math.max(R[i] + 16, p[0])); p[1] = Math.min(H - R[i] - 8, Math.max(R[i] + 26, p[1]))
       // 避開右上角的選單按鈕
-      if (p[0] > W - 64 - R[i] && p[1] < 64 + R[i]) p[1] = 64 + R[i]
+      if (p[0] > W - 64 - R[i] && p[1] < 78 + R[i]) p[1] = 78 + R[i]
     })
   }
   const fid = 'sk-' + trip.id.replace(/[^a-z0-9]/gi, '')
@@ -167,6 +168,13 @@ export function HandMap({ trip }: { trip: Trip }) {
           })}
           {arrows.map((d, i) => <path key={i} d={d} fill="none" stroke="var(--primary)" strokeWidth={1.6} strokeLinecap="round" strokeDasharray="5 4" markerEnd={`url(#${fid}a)`} />)}
         </g>
+        {regions.map((region, i) => {
+          const Icon = i === seq[0] ? Flag : /湖|海|川|溫泉/.test(region.label) ? Waves
+            : /山|岳/.test(region.label) ? MountainSnow : /森|公園/.test(region.label) ? Trees : MapPin
+          const size = R[i] * 1.02
+          return <Icon key={i} size={size} x={P[i][0] - size/2} y={P[i][1] - size/2}
+            color={i === seq[0] ? 'var(--accent)' : 'var(--primary)'} strokeWidth={1.8} />
+        })}
         {labels}
       </svg>
     </div>

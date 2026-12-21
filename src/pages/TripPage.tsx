@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Smartphone, Sun, Sunrise, Sunset } from 'lucide-react'
+import { Archive, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Route, SunMoon, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, FileJson, FileText, Map as MapIcon, MoreHorizontal, Pencil, Plus, RotateCcw, Snowflake, Sparkles, Smartphone, Sun, Sunrise, Sunset } from 'lucide-react'
 import type { Mode, Trip } from '@/lib/types'
 import { MODE_LABEL } from '@/lib/types'
 import { tripFromImport, useStore } from '@/lib/store'
@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useTheme } from '@/lib/theme'
 import { useSync } from '@/lib/sync'
 const THEME_LABEL = { system: '跟隨系統', light: '淺色', dark: '深色' } as const
-const SYNC_LABEL = { off: '未連線', syncing: '同步中', synced: '已同步', 'needs-auth': '需重新連線', error: '失敗' } as const
+const SYNC_LABEL = { off: '未連線', pending: '等待同步', syncing: '同步中', synced: '已同步', 'needs-auth': '需重新連線', error: '失敗' } as const
 import { StatusPill } from '@/components/ui/status'
 import { AppHeader } from '@/components/AppHeader'
 import { RouteMap } from '@/components/RouteMap'
@@ -223,6 +223,7 @@ function TripView({ trip }: { trip: Trip }) {
         <DropdownMenuItem onSelect={() => nav(`/print/${trip.id}`)}><FileText />匯出 PDF／列印</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('json')}><FileJson />匯出 JSON（分享）</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => doExport('backup')}><FileJson />完整備份此旅程</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav('/data?trip=' + encodeURIComponent(trip.id))}><Archive />版本紀錄與資料管理</DropdownMenuItem>
         {!!trip.content.items.length && <DropdownMenuItem onSelect={() => setRestore(true)}><RotateCcw />還原規劃</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={e => { e.preventDefault(); toggleCascade(!cascade) }} role="menuitemcheckbox" aria-checked={cascade}>
@@ -345,7 +346,7 @@ function TripView({ trip }: { trip: Trip }) {
       <GeminiBar trip={trip} onImport={importGemini} onOpenDialog={() => setAiOpen(true)} />
       <AddItemDialog open={addOpen} onOpenChange={setAddOpen} day={d} update={update} onAdded={id => { setOpen(o => ({ ...o, [id]: true })); setScrollTo(id) }} />
       <Confirm open={restore} onOpenChange={setRestore} title="還原成 AI 規劃的版本？" body="你選的方案、自訂方案、改過的時間、實際費用、略過、備註與自訂項目都會清掉。" confirmLabel="還原" danger
-        onConfirm={() => { update(t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }); setOpen({}); toast('已還原') }} />
+        onConfirm={() => { store.update(trip.id, t => { t.plan = buildPlan(t.content); t.dayEdits = {}; t.hiddenChecks = [] }, 'reset'); setOpen({}); toast('已還原') }} />
     </>
   )
 }
